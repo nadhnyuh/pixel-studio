@@ -1,0 +1,4 @@
+works/*/out/
+__pycache__/
+*.pyc
+/tmp/
