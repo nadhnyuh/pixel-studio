@@ -33,24 +33,21 @@ MATRICES = {k: (_bayer(n) + 0.5) / (n * n)
 MATRICES["none"] = np.array([[0.5]])
 
 
-def bresenham(x0: int, y0: int, x1: int, y1: int) -> list[tuple[int, int]]:
-    """Integer points of a line, 8-connected, without doubled corners."""
+def line_points(x0: int, y0: int, x1: int, y1: int) -> list[tuple[int, int]]:
+    """Integer points of a pixel-art line from (x0, y0) to (x1, y1).
+
+    Exactly one pixel per step of the major axis (so 8-connected, never a
+    doubled L-corner), with the minor axis split into runs that are as even
+    as possible: ``(0,0)-(17,5)`` gives six runs of 3. This "clean run"
+    look is what pixel artists draw by hand; plain Bresenham centres the
+    line and gives ragged ends (2,4,3,3,...).
+    """
     x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
-    dx, sx = abs(x1 - x0), (1 if x0 < x1 else -1)
-    dy, sy = -abs(y1 - y0), (1 if y0 < y1 else -1)
-    err = dx + dy
-    pts = []
-    while True:
-        pts.append((x0, y0))
-        if x0 == x1 and y0 == y1:
-            return pts
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            x0 += sx
-        if e2 <= dx:
-            err += dx
-            y0 += sy
+    dx, dy = abs(x1 - x0), abs(y1 - y0)
+    sx, sy = (1 if x1 >= x0 else -1), (1 if y1 >= y0 else -1)
+    if dx >= dy:
+        return [(x0 + sx * i, y0 + sy * (i * (dy + 1) // (dx + 1))) for i in range(dx + 1)]
+    return [(x0 + sx * (j * (dx + 1) // (dy + 1)), y0 + sy * j) for j in range(dy + 1)]
 
 
 def pixel_perfect(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -198,8 +195,9 @@ class Canvas:
         return self
 
     def line(self, x0: int, y0: int, x1: int, y1: int, c) -> "Canvas":
-        """Straight 1px line (Bresenham): 8-connected, no doubled corners."""
-        self._plot(bresenham(x0, y0, x1, y1), self._c(c))
+        """Straight 1px pixel-art line: no doubled corners, even run lengths
+        (see :func:`line_points`)."""
+        self._plot(line_points(x0, y0, x1, y1), self._c(c))
         return self
 
     def polyline(self, points, c, closed: bool = False) -> "Canvas":
@@ -210,7 +208,7 @@ class Canvas:
             pts = pts + [pts[0]]
         path: list[tuple[int, int]] = []
         for a, b in zip(pts, pts[1:]):
-            path += bresenham(*a, *b)
+            path += line_points(*a, *b)
         if len(pts) == 1:
             path = pts
         path = pixel_perfect(path)
