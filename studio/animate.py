@@ -100,21 +100,24 @@ def _diff(a, b) -> float:
 def loop_seam_score(frames) -> float:
     """How visible the wrap from the last frame back to the first is.
 
-    Compares the change across the seam (last -> first) with the average
-    change of the steps next to it (second-to-last -> last, first ->
-    second). Returns ``|seam - ref| / ref``:
+    The seam (last -> first) should look like an ordinary step of the
+    animation. With ``d`` = the frame-to-frame changes inside the loop, the
+    score is how far the seam change falls *outside* ``[min(d), max(d)]``,
+    divided by ``mean(d)``:
 
-    * ~0   seamless (the seam looks like any other step);
-    * ~1   a stall (last frame duplicates the first) or a jump twice as big;
-    * >1   a visible jump.
+    * 0     seamless (the seam is no bigger or smaller than a normal step,
+            held poses included);
+    * ~1    e.g. a stall (last frame repeats the first) in steady motion;
+    * >1    a visible jump.
 
-    A fully static sequence scores 0. Diffs are mean absolute RGBA
-    differences, so the score is independent of image size.
+    A fully static sequence scores 0. Diffs are mean absolute RGBA differences, so the score
+    does not depend on image size.
     """
     if len(frames) < 3:
         raise ValueError("need at least 3 frames")
+    d = [_diff(a, b) for a, b in zip(frames, frames[1:])]
     seam = _diff(frames[-1], frames[0])
-    ref = (_diff(frames[-2], frames[-1]) + _diff(frames[0], frames[1])) / 2
-    if ref == 0:
-        return 0.0 if seam == 0 else math.inf
-    return abs(seam - ref) / ref
+    mean = sum(d) / len(d)
+    if mean == 0:  # all frames identical, so the seam is identical too
+        return 0.0
+    return max(0.0, seam - max(d), min(d) - seam) / mean

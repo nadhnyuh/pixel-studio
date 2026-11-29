@@ -1,22 +1,24 @@
-import math
-
 import pytest
 
 from studio.animate import cycle, loop_seam_score, render_loop, saw, tri, wave
 from studio.canvas import Canvas
 
 
-def scroller(pal, seconds, fps, jump=False):
+def scroller(pal, seconds, fps):
+    """Wrapping scroll: seamless."""
     def frame(t):
         c = Canvas(48, 8, pal, fill=0)
         off = int(saw(t, seconds) * 48)
-        if jump and t > seconds - 0.5:
-            off += 4
         for k in range(0, 48, 8):
             for j in range(3):
                 c.rect((k + off + j) % 48, 2, 1, 3, 1)
         return c
     return render_loop(frame, seconds, fps)
+
+
+def slider(pal, n):
+    """A block sliding right without wrapping: jumps back at the seam."""
+    return [Canvas(60, 4, pal, fill=0).rect(i, 0, 3, 4, 1) for i in range(n)]
 
 
 def test_render_loop_count_and_times(pal):
@@ -41,11 +43,10 @@ def test_periods_must_divide_loop(pal):
 def test_seam_score(pal):
     good = scroller(pal, 4, 12)
     assert loop_seam_score(good) == pytest.approx(0.0, abs=1e-9)
-    bad = scroller(pal, 4, 12, jump=True)
-    assert loop_seam_score(bad) > 1.0
+    assert loop_seam_score(slider(pal, 40)) > 1.0
+    held = [f for f in good for _ in range(3)]          # poses held 3 frames
+    assert loop_seam_score(held) == pytest.approx(0.0, abs=1e-9)
     stall = good + [good[0].copy()]                  # duplicated first frame
     assert loop_seam_score(stall) > 0.9
     static = [Canvas(2, 2, pal, fill=0) for _ in range(4)]
     assert loop_seam_score(static) == 0.0
-    one = Canvas(2, 2, pal, fill=1)
-    assert math.isinf(loop_seam_score([one, one.copy()] + static[:2]))  # static, then a pop

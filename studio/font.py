@@ -218,8 +218,13 @@ def _compose(ch: str) -> Glyph | None:
             continue
         if prev and prev[0] == "\u0302" and m in _SIDE_TONES:
             # Vietnamese style: tone mark to the right of the circumflex
-            x0 = prev[2] + 1
+            x0 = prev[2] + (0 if mh <= 2 else 1)
             bottom = prev[3] + (0 if mh <= 2 else 1)
+            _place(px, rows, x0, bottom)
+            prev = (m, x0, x0 + mw - 1, bottom - mh + 1)
+            cur_top = min(cur_top, bottom - mh + 1)
+            w = max(w, x0 + mw - 1)  # may overhang 1px into the letter gap
+            continue
         else:
             x0 = int(np.floor(centre - (mw - 1) / 2 + 0.5))
             # 1 empty row under each mark; a 3-row hook may sit flush on a breve
