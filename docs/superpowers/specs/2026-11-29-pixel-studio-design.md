@@ -4,6 +4,7 @@ Ngày: 2026-11-29 · Trạng thái: chờ duyệt
 
 ## 1. Mục đích (vì sao)
 Người dùng muốn một hệ thống **làm content hình ảnh để kiếm tiền, ít rủi ro bản quyền**:
+- Chữ trên hình và caption: **tiếng Anh** (khán giả quốc tế).
 - Đưa gợi ý chữ ("cảnh kiểu Ghibli: đồi cỏ, nhà đỏ") hoặc một ảnh tham chiếu → ra tranh pixel art đẹp, nhìn là hiểu ngay.
 - Dùng tranh đó làm content TikTok (ảnh hoặc video lặp, tuỳ trend), khung chữ kiểu "how it feels…".
 - Kiếm tiền theo 2 hướng: **(1)** kênh TikTok với nhân vật/thế giới riêng; **(2)** bán bộ asset pixel (sprite, tileset, nền lặp, wallpaper) trên itch.io/Gumroad.
@@ -79,7 +80,7 @@ pixel-studio/
 ### 6.3 Dây chuyền content (G2)
 1. `trend-scout`: tìm web (TikTok Creative Center, bài tổng hợp trend, hashtag) → `ideas/` 10 ý/tuần: hook, câu chữ, dạng (ảnh/carousel/video lặp), vì sao đang hot, rủi ro bản quyền. Trend lấy qua web nên trễ vài ngày — ghi rõ ngày nguồn.
 2. Người dùng chọn ý → `pixel-draw` vẽ.
-3. `make-post`: xuất `works/.../final/` gồm file đăng (MP4 hoặc bộ PNG carousel), bản không chữ, caption + hashtag (Việt/Anh), ảnh xem trên khung điện thoại.
+3. `make-post`: xuất `works/.../final/` gồm file đăng (MP4 hoặc bộ PNG carousel), bản không chữ, caption + hashtag (tiếng Anh — kênh nhắm khán giả quốc tế, người dùng chốt 2026-11-29), ảnh xem trên khung điện thoại.
 
 ### 6.4 Shop (G3)
 `pack-assets` gom tác phẩm/parts thành gói: PNG gốc + bản phóng, sprite sheet, nền lặp MP4/GIF, wallpaper điện thoại/máy tính, ảnh preview, mô tả sản phẩm, `LICENSE` (giấy phép thương mại của người dùng). Chỉ đóng gói tranh qua được `ipguard`.
