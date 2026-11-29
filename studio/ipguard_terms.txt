@@ -1,0 +1,241 @@
+# IP guard terms: names that must not appear in anything we POST or SELL.
+# Format, one entry per line, under a [category] heading:
+#   Canonical name = alias, alias, ...  | owner / franchise
+# Matching ignores case, Vietnamese/Latin diacritics (đ -> d) and punctuation
+# ("Đô-rê-mon" == "do re mon"), and respects word boundaries; inside
+# #hashtags, aliases of 5+ letters also match as substrings (#ghiblistyle).
+# Write aliases naturally; they are normalised the same way as the text.
+# Deliberately left out (too many false positives as plain words): Link,
+# Peach, Toad, Sans, Steve, Creeper, Piccolo, Cell, Bleach, Frozen, Up, Cars,
+# Goofy, Woody, Stitch, Thor, Sen, Howl, Jiji, Nami, Chopper, Among Us,
+# Joker, Supreme, Grab, Coke, Highlands, Biohazard, and VN words that collide:
+# Gian (thời gian), Liên Quân (liên quan), bọt biển, bồ hóng.
+# Add terms freely; keep one canonical per line. Tests: tests/test_ipguard.py.
+
+[franchise]
+Dragon Ball = Dragonball, Dragon Ball Z, Dragon Ball Super, DBZ, 7 viên ngọc rồng, bảy viên ngọc rồng, ngọc rồng | Toei / Shueisha
+One Piece = Đảo hải tặc, Vua hải tặc | Toei / Shueisha
+Naruto = Boruto, Konoha | Pierrot / Shueisha
+Pokemon = Pokémon, Pocket Monsters, Poke Ball, Pokeball, Pokédex, Pokedex | Nintendo / The Pokémon Company
+Doraemon = Đôrêmon, Đô-rê-mon, Doremon | Fujiko Pro / Shogakukan
+Detective Conan = Thám tử lừng danh Conan, Case Closed, Conan Edogawa | Shogakukan / TMS
+Crayon Shin-chan = Shin-chan, Shinchan, Shin cậu bé bút chì, cậu bé bút chì | Futabasha
+Sailor Moon = Thủy thủ mặt trăng, Thuỷ thủ mặt trăng | Toei / Kodansha
+Attack on Titan = Shingeki no Kyojin, Đại chiến Titan | Kodansha
+Demon Slayer = Kimetsu no Yaiba, Thanh gươm diệt quỷ | Shueisha / Ufotable
+Jujutsu Kaisen = Chú thuật hồi chiến | Shueisha / MAPPA
+My Hero Academia = Boku no Hero Academia, Học viện anh hùng | Shueisha
+Spy x Family = Spy Family, Gia đình điệp viên | Shueisha
+Chainsaw Man | Shueisha / MAPPA
+Hunter x Hunter = Thợ săn tí hon | Shueisha
+Neon Genesis Evangelion = Evangelion | Khara
+Gundam = Mobile Suit Gundam | Sunrise / Bandai
+Yu-Gi-Oh = Yugioh, Vua trò chơi | Konami / Shueisha
+Digimon | Toei / Bandai
+Beyblade | Takara Tomy
+Kimi no Na wa | CoMix Wave
+Frieren = Sousou no Frieren | Shogakukan
+Chibi Maruko-chan = Nhóc Maruko, Maruko | Nippon Animation
+Hamtaro | Shogakukan
+Ultraman = Siêu nhân điện quang | Tsuburaya
+Kamen Rider = Hiệp sĩ mặt nạ | Toei / Ishimori
+Super Sentai = Power Rangers, 5 anh em siêu nhân, Siêu nhân Gao | Toei / Hasbro
+Super Mario = Mario Bros, Mario Kart, Super Mario Bros | Nintendo
+The Legend of Zelda = Zelda, Breath of the Wild, Tears of the Kingdom | Nintendo
+Kirby | Nintendo
+Animal Crossing = Tom Nook | Nintendo
+Splatoon | Nintendo
+Metroid | Nintendo
+Donkey Kong | Nintendo
+Sonic the Hedgehog = Sonic Hedgehog, Nhím Sonic | Sega
+Pac-Man = Pacman | Bandai Namco
+Tetris | The Tetris Company
+Space Invaders | Taito
+Street Fighter | Capcom
+Mega Man = Megaman, Rockman | Capcom
+Resident Evil | Capcom
+Final Fantasy = Chocobo, Moogle | Square Enix
+Kingdom Hearts | Square Enix / Disney
+Minecraft | Mojang / Microsoft
+Roblox | Roblox Corporation
+Fortnite | Epic Games
+Genshin Impact = Genshin, Paimon | HoYoverse
+Honkai = Honkai Star Rail | HoYoverse
+League of Legends = Liên Minh Huyền Thoại, LMHT | Riot Games
+Valorant | Riot Games
+Arena of Valor = Liên Quân Mobile | Tencent / Garena
+Free Fire | Garena
+PUBG | Krafton
+Overwatch | Blizzard
+World of Warcraft = Warcraft | Blizzard
+Stardew Valley | ConcernedApe
+Terraria | Re-Logic
+Undertale = Deltarune | Toby Fox
+Hollow Knight | Team Cherry
+Star Wars = Darth Vader, Yoda, Baby Yoda, Grogu, Stormtrooper | Lucasfilm / Disney
+Harry Potter = Hogwarts | Warner Bros
+Marvel = Avengers, Spider-Man, Spiderman, Người nhện, Iron Man, Người sắt, Captain America, Hulk, Thanos, Deadpool, Groot | Marvel / Disney
+DC Comics = Batman, Người dơi, Superman, Wonder Woman, Harley Quinn | DC / Warner Bros
+Toy Story = Buzz Lightyear | Pixar
+The Lion King = Vua sư tử, Simba | Disney
+Frozen = Elsa, Olaf, Nữ hoàng băng giá | Disney
+Lilo & Stitch = Lilo and Stitch, Lilo | Disney
+Winnie the Pooh = Gấu Pooh, Pooh | Disney
+Moana | Disney
+Shrek | DreamWorks
+Kung Fu Panda | DreamWorks
+Minions = Despicable Me, Kẻ cắp mặt trăng | Illumination
+Tom and Jerry = Tom và Jerry, Tom & Jerry | Warner Bros
+Looney Tunes = Bugs Bunny, Daffy Duck, Tweety | Warner Bros
+Scooby-Doo = Scooby Doo | Warner Bros
+SpongeBob = SpongeBob SquarePants, Patrick Star | Nickelodeon
+Avatar The Last Airbender = Avatar Aang, Tiết khí sư | Nickelodeon
+Adventure Time | Cartoon Network
+Gravity Falls | Disney
+Rick and Morty | Adult Swim
+The Simpsons = Simpsons, Homer Simpson, Bart Simpson | Fox / Disney
+Peppa Pig = Heo Peppa | Hasbro
+Bluey | Ludo Studio / BBC
+Paw Patrol = Đội chó cứu hộ | Spin Master
+Masha and the Bear = Masha và chú gấu | Animaccord
+Larva Island = Ấu trùng tinh nghịch | Tuba
+Pororo | Iconix
+Baby Shark | Pinkfong
+Cocomelon | Moonbug
+Teletubbies | DHX / WildBrain
+Thomas the Tank Engine = Thomas và những người bạn | Mattel
+Smurfs = Smurf, Xì Trum, Xì-trum | IMPS
+Tintin | Moulinsart
+Asterix | Hachette
+Moomin | Moomin Characters
+Garfield | Paws / Paramount
+Snoopy = Charlie Brown | Peanuts Worldwide
+Mr Bean | Tiger Aspect
+Transformers = Optimus Prime, Bumblebee | Hasbro
+Godzilla | Toho
+Barbie | Mattel
+Tamagotchi | Bandai
+Thần đồng đất Việt = Trạng Tí, Tí Sửu Dần Mẹo | Phan Thị
+Dế Mèn phiêu lưu ký = Dế Mèn | Tô Hoài estate
+Tý Quậy | Đào Hải
+
+[character]
+Goku = Son Goku, Songoku, Sôngôku, Kakarot, Super Saiyan, Saiyan, Xayda, Siêu Xayda | Dragon Ball
+Vegeta = Cađic, Cadic | Dragon Ball
+Gohan = Son Gohan, Gôhan | Dragon Ball
+Frieza = Freeza | Dragon Ball
+Majin Buu = Ma Bư | Dragon Ball
+Bulma | Dragon Ball
+Krillin = Kuririn, Krilin | Dragon Ball
+Kamehameha | Dragon Ball
+Shenron = Shenlong | Dragon Ball
+Luffy = Monkey D Luffy | One Piece
+Zoro = Roronoa Zoro | One Piece
+Sanji | One Piece
+Tony Tony Chopper | One Piece
+Sasuke = Uchiha Sasuke | Naruto
+Kakashi | Naruto
+Pikachu | Pokemon
+Eevee | Pokemon
+Charmander | Pokemon
+Bulbasaur | Pokemon
+Squirtle | Pokemon
+Jigglypuff | Pokemon
+Snorlax | Pokemon
+Mewtwo | Pokemon
+Gengar | Pokemon
+Psyduck | Pokemon
+Meowth | Pokemon
+Ash Ketchum | Pokemon
+Nobita = Nôbita | Doraemon
+Shizuka = Xuka | Doraemon
+Chaien = Jaian | Doraemon
+Suneo = Xeko, Xêkô | Doraemon
+Dorami = Đôrêmi | Doraemon
+Conan = Shinichi Kudo | Detective Conan
+Eren Yeager = Eren Jaeger | Attack on Titan
+Tanjiro = Nezuko | Demon Slayer
+Gojo Satoru = Satoru Gojo | Jujutsu Kaisen
+Anya Forger | Spy x Family
+Pochita | Chainsaw Man
+Mario = Luigi, Bowser, Princess Peach, Yoshi | Super Mario
+Totoro | Studio Ghibli
+Chihiro = Sen và Chihiro | Studio Ghibli
+No-Face = Kaonashi, Vô Diện | Studio Ghibli
+Kiki = Phù thủy Kiki | Studio Ghibli
+Ponyo | Studio Ghibli
+Calcifer | Studio Ghibli
+Catbus = Mèo xe buýt, Nekobasu | Studio Ghibli
+Susuwatari = Soot sprites | Studio Ghibli
+Mickey Mouse = Mickey, Chuột Mickey, Minnie Mouse, Minnie | Disney
+Donald Duck = Vịt Donald | Disney
+Hello Kitty = Mèo Kitty | Sanrio
+Kuromi | Sanrio
+My Melody | Sanrio
+Cinnamoroll | Sanrio
+Pompompurin | Sanrio
+Rilakkuma | San-X
+Sumikko Gurashi | San-X
+Molang | Hayanori
+Pusheen | Pusheen Corp
+Labubu | Pop Mart
+Baby Three | Baby Three brand
+Lofi Girl | Lofi Records
+Thỏ Bảy Màu | Huỳnh Thái Ngọc
+Quỳnh Aka | Quỳnh Aka
+BT21 | Line Friends / HYBE
+
+[studio]
+Studio Ghibli = Ghibli, Ghibili, Hayao Miyazaki, Miyazaki, Spirited Away, Vùng đất linh hồn, My Neighbor Totoro, Howl's Moving Castle, Lâu đài di động của Howl, Kiki's Delivery Service, Princess Mononoke, Mononoke, Laputa, Nausicaa, Nausicaä | Studio Ghibli
+Disney = Walt Disney | The Walt Disney Company
+Pixar | Disney
+DreamWorks | Universal
+Illumination Entertainment | Universal
+Nintendo | Nintendo
+Game Freak | Game Freak
+Sanrio | Sanrio
+Toei Animation = Toei | Toei
+Shueisha = Weekly Shonen Jump, Shonen Jump | Shueisha
+Kyoto Animation = KyoAni | Kyoto Animation
+MAPPA | MAPPA
+Ufotable | Ufotable
+Studio Trigger | Trigger
+Makoto Shinkai = Shinkai | CoMix Wave
+Cartoon Network | Warner Bros
+Nickelodeon | Paramount
+Warner Bros = Warner Brothers | Warner Bros
+Square Enix | Square Enix
+Capcom | Capcom
+Sega | Sega
+HoYoverse = miHoYo | HoYoverse
+Riot Games | Riot Games
+Blizzard Entertainment | Blizzard
+Bandai Namco = Bandai | Bandai Namco
+Pop Mart | Pop Mart
+
+[brand]
+Starbucks | Starbucks
+McDonald's = McDonalds, Mc Donald | McDonald's
+KFC | KFC
+Coca-Cola = Coca Cola | Coca-Cola
+Pepsi | PepsiCo
+Highlands Coffee | Highlands Coffee
+Phúc Long | Phúc Long
+The Coffee House | The Coffee House
+Trung Nguyên | Trung Nguyên
+Cộng Cà Phê | Cộng
+Gong Cha | Gong Cha
+Tocotoco | Tocotoco
+Mixue | Mixue
+Vinamilk | Vinamilk
+Nike | Nike
+Adidas | Adidas
+Gucci | Gucci
+Louis Vuitton | LVMH
+Chanel | Chanel
+LEGO | LEGO
+Vespa | Piaggio
+Honda | Honda
+GrabBike = GrabFood, GrabCar | Grab
+Shopee | Shopee
+Lazada | Lazada
