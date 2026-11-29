@@ -218,7 +218,7 @@ def _compose(ch: str) -> Glyph | None:
             continue
         if prev and prev[0] == "\u0302" and m in _SIDE_TONES:
             # Vietnamese style: tone mark to the right of the circumflex
-            x0 = prev[2] + (0 if mh <= 2 else 1)
+            x0 = prev[2] + (0 if m == "\u0301" else 1)  # acute may tuck in closer
             bottom = prev[3] + (0 if mh <= 2 else 1)
             _place(px, rows, x0, bottom)
             prev = (m, x0, x0 + mw - 1, bottom - mh + 1)
