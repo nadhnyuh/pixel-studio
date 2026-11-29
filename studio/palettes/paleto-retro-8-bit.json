@@ -1,0 +1,28 @@
+{
+ "name": "paleto-retro-8-bit",
+ "title": "Retro 8-Bit",
+ "author": "Paleto",
+ "license": "CC0-1.0",
+ "license_text": "LICENSE \u2014 CC0. No restrictions, no attribution. Ever. (Paleto Vol.01 itch.io page)",
+ "source": "https://lospec.com/palette-list/retro-8-bit",
+ "license_source": "https://paleto.itch.io/paleto-vol01",
+ "verified": "2026-11-29",
+ "colors": [
+  "#1a0a2e",
+  "#2e1044",
+  "#3c2060",
+  "#5a3888",
+  "#8860b0",
+  "#b898d8",
+  "#ddc8f0",
+  "#ffffff",
+  "#ffdd00",
+  "#ff8800",
+  "#ff4444",
+  "#44ddff",
+  "#2288cc",
+  "#44cc44",
+  "#ff44aa",
+  "#884400"
+ ]
+}

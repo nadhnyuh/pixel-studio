@@ -1,0 +1,28 @@
+{
+ "name": "paleto-deep-sea",
+ "title": "Deep Sea",
+ "author": "Paleto",
+ "license": "CC0-1.0",
+ "license_text": "LICENSE \u2014 CC0. No restrictions, no attribution. Ever. (Paleto Vol.01 itch.io page)",
+ "source": "https://lospec.com/palette-list/deep-sea",
+ "license_source": "https://paleto.itch.io/paleto-vol01",
+ "verified": "2026-11-29",
+ "colors": [
+  "#020810",
+  "#040e1e",
+  "#061828",
+  "#082535",
+  "#0a3848",
+  "#0d5068",
+  "#1080a0",
+  "#20b0d0",
+  "#00d4ff",
+  "#00ff9d",
+  "#80ffcc",
+  "#ff6090",
+  "#ff9040",
+  "#ffe060",
+  "#c0e8f8",
+  "#ffffff"
+ ]
+}

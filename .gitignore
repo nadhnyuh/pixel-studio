@@ -2,3 +2,5 @@ works/*/out/
 __pycache__/
 *.pyc
 /tmp/
+examples/out/
+.pytest_cache/
