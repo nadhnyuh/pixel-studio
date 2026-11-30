@@ -16,7 +16,8 @@ API: [references/api-cheatsheet.md](references/api-cheatsheet.md) · Craft: [ref
   **copy scene.py mẫu gần nhất** rồi sửa.
 - Lặp bằng **số** (`review(frames,'cinematic').summary()`, chạy mỗi lần render) — rẻ. **Chỉ mở ảnh 2 lần**:
   một lần giữa chừng, một lần cuối, ở cỡ nhỏ (16:9 ×2 ≈ 640×360) + 1 ảnh crop phóng to vùng tâm điểm.
-- Tự phê bình bằng `lessons.md` thay cho người phê bình riêng. Tối đa **2 vòng sửa**.
+- Tự soát bằng `lessons.md`, rồi **1 người phê bình rẻ** trước khi giao: subagent `general-purpose`, `model: "sonnet"`,
+  prompt = "Follow docs/briefs/critic-lean.md for works/<slug>, round v<N>". Sửa theo phê bình. Tối đa **2 vòng sửa**.
 - Giao cho người dùng xem bằng mắt — lỗi họ chỉ ra → thêm 1 dòng vào `lessons.md`.
 - Chỉ dùng đội/subagent khi người dùng yêu cầu rõ.
 
