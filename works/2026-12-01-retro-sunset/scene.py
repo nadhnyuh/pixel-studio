@@ -16,7 +16,7 @@ from studio.review import review
 W = H = 320
 NF, FPS = 96, 12
 HOR = 172
-SUN = (160, 126, 50)
+SUN = (160, 160, 60)
 PAL = palette_from_lch("retro-sunset", [
     ("sky0", .17, .07, 300), ("sky1", .27, .12, 318), ("sky2", .39, .17, 335),
     ("sky3", .53, .20, 352), ("sky4", .67, .19, 8),
@@ -42,9 +42,9 @@ def sun(c):
     for y in range(HOR):
         for x in np.nonzero(m[y])[0]:
             f = tt[y, x]
-            c.px(int(x), y, "sun2" if f < .08 else "sun1" if f < .3 else "sun0" if f < .52 else "sky4" if f < .75 else "sky3")
+            c.px(int(x), y, "sun1" if f < .2 else "sun0" if f < .36 else "sky4" if f < .48 else "sky3" if f < .6 else "sky2")
     # stripes: gaps grow toward the bottom, restore the sky behind
-    y, gap = cy - 4, 2
+    y, gap = cy - 22, 2
     while y < cy + r:
         for yy_ in range(y, min(y + gap, HOR)):
             for x in np.nonzero(m[yy_])[0]:
@@ -74,42 +74,55 @@ def ground(c, t):
     c.dither_gradient((0, HOR, W, 70), ["gnd1", "gnd0"], "v", width=.5)
     p = Perspective((160, HOR), focal=110, cam_h=1.5)
     s = 2.2
-    for k in range(1, 40):
-        Z = (k + (1 - t % 1.0 if t else 0.0)) * s if False else (k - (t % 1.0)) * s
+    last = -9
+    for k in range(1, 60):
+        Z = (k - (t % 1.0)) * s
         if Z < 1.0: continue
         sy = int(p.project(0, 0, Z)[1])
-        if sy <= HOR + 7 or sy >= H: continue
-        near_ = sy > HOR + 45
-        c.rect(0, sy, W, 1, "cy1" if near_ else "cy0")
-    for X in range(-40, 41, 3):
+        if sy < HOR + 12 or sy >= H or abs(sy - last) < 3: continue
+        last = sy
+        c.rect(0, sy, W, 1, "cy1" if sy > HOR + 45 else "cy0")
+    for X in range(-60, 61, 3):
         (x0, y0), (x1, y1) = p.project(X, 0, 400), p.project(X, 0, 1.0)
-        c.line(int(x0), int(y0) + 1, int(x1), int(y1), "cy0")
+        ya = HOR + 12
+        xa = x0 + (x1 - x0) * (ya - y0) / (y1 - y0)
+        c.line(int(xa), ya, int(x1), int(y1), "cy0")
     # horizon glow line
     c.rect(0, HOR, W, 1, "sky4")
     c.rect(150 - 40, HOR, 100, 1, "sun1")
 
 def palm(c, x, base, h, lean, seed):
     g = np.random.default_rng(seed)
-    pts = [(x + lean * (i / 12) ** 2 * h, base - h * i / 12) for i in range(13)]
-    for i in range(12):
-        wd = 4 if i < 4 else 3 if i < 9 else 2
+    before = c.data.copy()
+    c.ellipse(x + 6, base + 1, 16, 2, "palm") if hasattr(c, "ellipse") else None
+    pts = [(x + lean * (i / 20) ** 1.6 * h, base - h * i / 20) for i in range(21)]
+    for i in range(20):
+        wd = 2 if i < 6 else 1
         for d in range(wd + 1): c.line(int(pts[i][0]) + d, int(pts[i][1]), int(pts[i+1][0]) + d, int(pts[i+1][1]), "palm")
+        if i % 3 == 1: c.px(int(pts[i][0]) - 1, int(pts[i][1]), "palm")
     tx, ty = pts[-1]
-    for a in np.linspace(-170, -10, 9) + g.uniform(-8, 8, 9):
-        L = h * g.uniform(.38, .5)
-        r = np.radians(a)
-        mx, my = tx + np.cos(r) * L * .6, ty + np.sin(r) * L * .6 - 4
-        ex, ey = tx + np.cos(r) * L, ty + np.sin(r) * L * .5 + L * .45
-        for o in (0, 1, 2):
-            c.line(int(tx), int(ty) + o, int(mx), int(my) + o, "palm"); c.line(int(mx), int(my) + o, int(ex), int(ey) + o, "palm")
-    c.circle(int(tx), int(ty) + 2, 3, "palm")
+    for a in (-165, -140, -112, -80, -52, -25, -5):
+        a += g.uniform(-6, 6); L = h * g.uniform(.3, .42)
+        r = np.radians(a); prev = (tx, ty)
+        for k in range(1, int(L) + 1):
+            u = k / L
+            px_ = tx + np.cos(r) * L * u
+            py_ = ty + np.sin(r) * L * u * .55 + 0.9 * L * u * u
+            c.px(int(px_), int(py_), "palm"); c.px(int(px_), int(py_) + 1, "palm")
+            if k % 2 == 0 and k > 3:
+                c.px(int(px_), int(py_) + 3, "palm"); c.px(int(px_) + 1, int(py_) - 1, "palm")
+    c.circle(int(tx), int(ty) + 1, 2, "palm")
+    pm = (c.data == PAL.index("palm")) & (before != PAL.index("palm"))
+    for yy, xx in zip(*np.nonzero(pm)):
+        nx = xx + (1 if xx < SUN[0] else -1)
+        if 0 <= nx < W and not pm[yy, nx] and yy < HOR + 20 and abs(xx - SUN[0]) < 150: c.px(int(nx) - (1 if nx > xx else -1) * 0, int(yy), "rim") if False else c.px(int(xx), int(yy), "sky3") if yy % 1 == 0 and not pm[yy, nx] and c.data[yy, nx] != PAL.index("palm") and (yy < ty + 14) else None
 
 def scene(t=0.0):
     c = BASE.copy()
     SKY.stars(c, (0, 0, W, 110), seed=4, density=1 / 90, t=t * 8, period=2.0,
               colors={"dim": "sky2", "bright": "sun1", "core": "sun2", "arm": "sky3"}, only=["sky0", "sky1"])
     sun(c); mountains(c); ground(c, t)
-    palm(c, 40, 318, 140, -.2, 1); palm(c, 284, 322, 115, .25, 2); palm(c, 306, 322, 70, .3, 3)
+    palm(c, 44, 316, 150, -.12, 1); palm(c, 280, 320, 105, .14, 2)
     return c
 
 if __name__ == "__main__":
