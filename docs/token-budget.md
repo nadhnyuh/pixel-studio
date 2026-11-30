@@ -1,55 +1,39 @@
-# Ngân sách token — Pixel Studio (2026-12-01)
+# Ngân sách token — Pixel Studio (đo thật 2026-11-30)
 
-Mục đích: biết một sản phẩm ≥9/10 tốn bao nhiêu token và có vừa một phiên ~5 giờ không. Phân biệt rõ **đã đo** và **ước lượng**.
+**Nguồn đo**: số `subagent_tokens` mà hệ thống ghi cho mỗi lượt chạy subagent trong phiên này (tổng token model xử lý của lượt đó, gồm đọc ngữ cảnh; không phải số tiền). Đã bỏ các ước lượng cũ (artist 67k, AD 30k) — thực tế cao hơn 3×. Đây là số đo thật, nhưng một lượt `SendMessage` làm tiếp có thể tính cộng dồn; coi là cận trên.
 
-## 1. Số liệu đã có
+## 1. Đo được (mỗi lượt chạy)
 
-| Nguồn | Việc | Token | Thời gian | Ghi chú |
-|---|---|---|---|---|
-| `works/2026-12-01-test-pier-lantern/notes.md` | artist vẽ cảnh THỬ: 1 lần viết + 3 vòng sửa + xuất final | ~55k vào + ~12k ra ≈ **67k** | ~10 phút tường | Ước lượng của artist, không phải bộ đếm của công cụ. 3 ảnh xem ≈ 4k. |
-| `works/2026-11-30-cloud-sea/critique/v1-AD.md`, `works/2026-11-30-snow-lamp/critique/v1-AD.md` | art-director chấm 1 bản | **không ghi** | không ghi | Chỉ có 2 bản chấm AD trong repo, không có số token. |
-| Ghi chú nhiệm vụ: "3 bản chấm art-director ~90k" | 3 lần chấm | ~90k (≈30k/lần) | — | **Chưa xác minh**: không tìm thấy trong file nào. Dùng như giả định, không phải số đo. |
-
-Kết luận từ số đo: chỉ có **một** vòng artist được ghi lại. Chưa có số đo cho toolsmith, editor, trend-scout, và chưa có vòng AD nào ghi token.
-
-## 2. Ngân sách theo vai (mục tiêu, không phải quota)
-
-| Vai | Model | Mỗi lượt | Căn cứ |
+| Vai | Model | Lượt ghi nhận | Token / lượt |
 |---|---|---|---|
-| art-director | opus | ≤35k / lần chấm | giả định 30k (chưa đo) |
-| artist | sonnet | ≤70k / chu kỳ (viết + ≤3 vòng sửa) | **đo**: 67k |
-| toolsmith | sonnet | ≤40k / part kèm test | chưa đo, mục tiêu |
-| editor | haiku | ≤15k / lần xuất (16:9 + 9:16 + gói) | chưa đo, mục tiêu |
-| trend-scout | haiku | ≤20k / tuần | chưa đo; đọc theo mục § (xem skill) |
+| art-director (chấm 1 cảnh hoặc hệ thống) | opus | 8 lượt | **86k–107k** (TB ~95k) |
+| artist (1 bản + ≤3 vòng sửa) | sonnet | 8 lượt | **96k–158k** (TB ~130k) |
+| toolsmith (1 gói parts/check có test) | sonnet | 8 lượt | **85k–158k** (TB ~110k) |
+| editor (make-post / index / skill) | haiku | 4 lượt | **100k–122k** |
+| subagent tìm ảnh (web) | opus | 1 lượt | 84k |
 
-Quy tắc giữ ngân sách: đọc docs theo mục `grep -n "^## "` rồi đọc đúng khoảng; không đọc `docs/research` toàn văn; mỗi vòng sửa phải có lý do từ phê bình có số.
+Thời gian tường: artist 1 bản ≈ 5–11 phút (v2 ~11 phút); make-post render 17.7 s cho clip 8 s; AD chấm 1–3 phút.
 
-## 3. Ước tính: 1 sản phẩm đạt ≥9/10
+## 2. Một chu trình đầy đủ (artist → review → AD chấm → sửa → editor xuất)
 
-Giả định một chu kỳ: artist (1 chu kỳ đo được) + AD chấm + editor xuất.
-
-| Bước | Token ước lượng |
+| Bước | Token |
 |---|---|
-| artist, 1 chu kỳ (đo) | ~67k |
-| AD chấm ×3 (giả định 30k/lần) | ~90k |
-| editor xuất 16:9 + 9:16 + gói | ~15k (mục tiêu) |
-| **Tổng, nếu đạt sau 3 lần chấm** | **~170k** |
-| Dự phòng 1 chu kỳ sửa thêm (artist + AD) | +~100k |
-| **Khoảng dự kiến** | **~170k–270k** |
+| artist vẽ bản đầu | ~130k |
+| AD chấm | ~95k |
+| artist sửa theo phê bình | ~130k |
+| AD chấm lại | ~95k |
+| editor xuất 16:9 + 9:16 + gói | ~115k |
+| **Tổng, 1 chu trình có 1 vòng sửa** | **≈ 565k** |
 
-Thời gian tường: một chu kỳ artist ~10 phút. 5 giờ ≈ 300 phút, nên **giới hạn thời gian không phải điểm nghẽn**; nếu có giới hạn thì là quota token của phiên.
+## 3. Một sản phẩm ≥9/10 có vừa 1 phiên ~5 giờ không?
 
-## 4. Trả lời câu hỏi: 1 sản phẩm ≥9/10 có vừa một phiên ~5 giờ không?
+- Giả định 3 lần chấm AD + 3 lần artist + editor: 3×95 + 3×130 + 115 ≈ **0.8M token**.
+- Phiên này chạm giới hạn 5 giờ sau ~25 lượt subagent (≈ **2.5M token** cộng dồn, ước lượng từ các số đo trên, nhiều lượt dùng opus). Vậy **1 sản phẩm tốn khoảng 1/3 hạn mức 5 giờ → vừa, làm được ≈ 2–3 sản phẩm/phiên nếu không phát sinh việc hệ thống.**
+- Mục tiêu "≥1 sản phẩm/ngày" khả thi về token. Nút thắt hiện là **chất lượng** (cảnh thử kẹt 6–6.5/10 sau 4 bản), không phải token.
 
-**Chưa kết luận được.** Lý do:
-- Quota token của phiên không có số trong repo, nên không so được với ~170k–270k.
-- Chỉ có một chu kỳ artist được đo. Chưa có số AD, toolsmith, editor thật.
-- Chưa có sản phẩm nào đạt ≥9/10 để đo tổng.
+## 4. Cách giữ ngân sách
 
-Với giả định hiện tại (~170k khi đạt sau 3 lần chấm), một phiên có thể đủ nếu quota phiên ≥ ~300k token. Đây là giả định về quota, cần người dùng xác nhận.
-
-## 5. Việc cần làm để có số thật
-
-1. Ghi số token thật cho mỗi lượt AD và editor vào `works/<tác phẩm>/notes.md` (dùng `claude-mem:agent-cost-report` nếu có, hoặc ghi ước lượng kèm nhãn "ước lượng").
-2. Chạy cảnh THỬ đến khi AD chấm; cập nhật bảng mục 1 bằng số đo.
-3. Sau một sản phẩm thật đạt ≥9/10, so tổng với mục 3 và sửa ngân sách mục 2.
+- Artist: đọc đúng chủ đề `docs/references/`, `works/INDEX.md`, 1 lần mở ảnh giữa + 1 lần cuối; vòng sửa không cải thiện → dừng.
+- AD: 1 ảnh ghép/lần, không đọc `docs/research`, `notes.md`.
+- Trưởng nhóm: không đọc hộ output subagent, chỉ nhận ≤50 từ.
+- Đổi lượt artist sang tự làm lại từ đầu (v2/v3…) tốn ~130k/lần và không chắc tăng điểm; ưu tiên bổ sung `studio/parts` trước.

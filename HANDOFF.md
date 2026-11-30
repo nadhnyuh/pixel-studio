@@ -14,7 +14,7 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 4. Đóng gói: cập nhật skills/README/CLAUDE.md theo thực tế; báo người dùng; phiên sau bắt đầu **dự án đầu tiên** (≥1 sản phẩm/ngày, art-director ≥9/10 rồi người dùng duyệt mắt).
 
 ## Tài sản hiện có
-- Engine `studio/` (palette, canvas, font, animate, export + crop_master/derive_vertical, convert, review kind='cinematic', fx ánh sáng + colour cycling, 10 bảng màu mood, sequence lyric-edit, ipguard). 250 test xanh.
+- Engine `studio/` (palette, canvas, font, animate, export + crop_master/derive_vertical, convert, review kind='cinematic', fx ánh sáng + colour cycling, 10 bảng màu mood, sequence lyric-edit, ipguard). 292 test xanh.
 - Skills: pixel-draw (lean mode), make-post, pack-assets, trend-scout. Lean docs: `.claude/skills/pixel-draw/references/{cinematic-cheatsheet,lessons,api-cheatsheet}.md`.
 - Cảnh mẫu (dùng làm template, chưa phải sản phẩm đăng):
   - `works/2026-11-30-cloud-sea` — v2 (AD v3: 6/10).
@@ -32,14 +32,14 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 | `2026-11-30-neon-alley` | v1 xong | AD v3 5/10 | sáng/quầng/người-ánh sáng |
 | `2026-11-30-payday-meme` | v1 still | chưa chấm | chốt mascot, thử loop 6 s |
 | `2026-11-30-snow-lamp` | v1 (v2 dở: `v2-partial.patch`) | AD v3 5/10 | người, cành, chiều sâu (`critique/v3.md`) |
-| `2026-12-01-test-pier-lantern` | cảnh THỬ hết 3 vòng | AD 6.5/10 (<8) | chờ người dùng quyết viết lại v2 |
+| `2026-12-01-test-pier-lantern` | cảnh THỬ, v1–v4 (final/ = v4; v1–v3 ở final/v1..v3) | AD v4: 6.5/10 (6.5/6/6.5/6.5) | thiếu `parts.figure` (người), đang làm |
 
 ## Quy tắc vận hành
 - Commit sớm; chỉ lead push (`git push origin main`). Hook nhắc commit → việc dở của người khác thì chụp lên `wip-snapshot`, không commit vào main.
 - Gặp giới hạn 5 giờ: subagent dừng giữa chừng → khi reset, SendMessage để nó làm tiếp (không tạo mới).
 - Mỗi lỗi người dùng chỉ ra → 1 dòng vào `lessons.md`.
 
-## Hệ thống (AD v4, 2026-11-30): 4/8 — đạt 2,3,4,8; CHƯA 1,5,6,7. Việc hiệu chỉnh thang chấm (calibration.md) đã BỎ (người dùng chưa có ảnh). Chờ quyết: viết lại cảnh thử v2 bằng parts mới → mục 1/6/7 (đo token thật bằng agent-cost-report).
+## Hệ thống (AD v4, 2026-11-30): 4/8 — đạt 2,3,4,8; CHƯA 1,5,6,7. Thang chấm đã hiệu chỉnh bằng 8 cặp so sánh của người dùng (`docs/briefs/calibration.md`). AD v5: 5/8 (CHƯA 5,6,7); token đo thật ở `docs/token-budget.md`.
 
 ## Chờ người dùng (ghi tự động 2026-11-30 đêm)
 - Sửa `.claude/skills/make-post/SKILL.md` bị hệ thống chặn: dòng `save_mp4(tall, ..., scale=6)` phải là `scale=1` (compose_vertical đã ra 1080×1920) và nói rõ import đúng file cảnh cuối (scene.py hay scene_vN.py). Bản vá: `docs/skill-staging/2026-12-01-make-post-fixes.patch` (mô tả, chưa dạng diff chuẩn). Cũng chưa áp: 1 dòng lessons về 'một tông màu' (bài học dựa trên so cặp của người dùng).
