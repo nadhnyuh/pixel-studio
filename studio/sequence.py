@@ -1,31 +1,41 @@
-"""Lyric-edit sequences: a few cinematic pixel scenes cut to music, with
-1-3 words of elegant serif text per scene, exported as 16:9 and 9:16 MP4.
+"""Lyric-edit sequences: cinematic pixel scenes cut to music, with a few
+words of elegant serif text, exported as 16:9 and 9:16 MP4.
 
-    from studio.sequence import Scene, Sequence, TextStyle, render, beats_from_audio
-    seq = Sequence([Scene(frames_a, 4, "if only"), Scene(fn_b, 4, "you knew")],
-                   transitions="dip", end_card="fin.")
+    from studio.sequence import Scene, Sequence, render, beats_from_audio
+    seq = Sequence([Scene(frames_a, text="if only"), Scene(fn_b), ...],   # 8-11 scenes
+                   preset="lyric-edit", end_card="fin.")
     render(seq, "out/edit_16x9.mp4", "out/edit_9x16.mp4",
            beat_times=beats_from_audio("my_original_track.wav"))
 
-* Art stays pixel art: each 1x frame (e.g. 320x180) is enlarged by the largest
-  integer factor (x6 -> 1920x1080) with nearest neighbour and letterboxed if
-  needed. Art runs at ``fps`` (12); video at ``video_fps`` (24).
+* ``preset='lyric-edit'`` applies the measured reference targets
+  (docs/research/reference-study.md §1, §7): ~2 s scenes (about one bar),
+  hard cuts, fade from black on the first scene and to black on the last,
+  white serif text with cap height 0.05 H (54 px at 1080p) centred at
+  y 0.495 H, a thin underline, very light shadow, fast 0.15 s entrance with
+  a slight glitch, 0.55 s exit that breaks into horizontal slices.
+  Scenes without text are fine (``text=None``). Lyrics can also run on their
+  own clock across cuts: ``Sequence(lyrics=[(t_in, t_out, "words"), ...])``.
+* Art stays pixel art: each 1x frame is enlarged by the largest integer
+  factor with nearest neighbour. **Square masters** (e.g. 320x320, the
+  "square world" of reference-study §8) are cropped to a centred 16:9 band
+  (rows 70-250 -> 320x180 x6 = 1920x1080) and a centred 9:16 column (cols
+  70-250 -> 180x320 x6 = 1080x1920), through ``export.crop_master(canvas,
+  aspect)`` when it exists, else a local centred crop. Other 16:9 masters go
+  to 9:16 via ``export.derive_vertical`` (``vertical='auto'``) or a
+  letterbox fallback. Vertical text stays inside ``export.SAFE_BOX``.
 * Text is NOT the pixel font: it is drawn at full output resolution with
   Cormorant Garamond (SIL OFL 1.1, Cormorant Project Authors; vendored from
   github.com/google/fonts in ``studio/fonts/`` with ``OFL.txt``; covers
-  Vietnamese), white with a soft shadow, fading in and out, optionally with a
-  2-3 frame glitch (horizontal slice offsets + slight RGB split) on entrance.
-* ``beat_times`` (seconds) snap scene cuts and text entrances to the music.
-  We never embed copyrighted songs: output is silent by default (the user adds
-  the TikTok sound in-app); ``audio=`` muxes an original track.
-* 9:16: ``export.derive_vertical`` when it exists (``vertical='auto'``),
-  otherwise a letterbox fallback (art x3, centred on black); vertical text is
-  kept inside ``export.SAFE_BOX`` (TikTok UI safe zone).
+  Vietnamese).
+* ``beat_times`` (seconds) snap scene cuts and scene-text entrances to the
+  music. We never embed copyrighted songs: output is silent by default (the
+  user adds the TikTok sound in-app); ``audio=`` muxes an original track.
 
 Everything is deterministic (glitch offsets are seeded).
 """
 from __future__ import annotations
 
+import inspect
 import os
 import subprocess
 import tempfile
@@ -52,29 +62,43 @@ POSITIONS = {"center": 0.5, "upper": 0.25, "lower": 0.76}
 
 @dataclass(frozen=True)
 class TextStyle:
-    """How a scene's words look and move. Sizes are px on the output frame.
+    """How words look and move. Sizes are px on the output frame.
 
     Attributes:
         font: ``'serif'``, ``'serif-italic'`` or a path to a TTF/OTF.
         weight: variable-font weight (Cormorant: 300-700).
-        size: font size on the 1920x1080 frame (~7.5% of the height).
-        size_vertical: font size on the 1080x1920 frame (default ``0.86*size``).
+        size: font size on the 1920x1080 frame; ``size_vertical`` on the
+            1080x1920 frame (default ``0.86*size``).
+        cap_height, cap_height_vertical: if set, override the sizes so the
+            capitals are exactly this tall (px).
+        case: ``None`` (as written), ``'upper'`` or ``'lower'``.
         tracking: extra letter spacing in em.
-        position: ``'center'``, ``'upper'``, ``'lower'`` or a y fraction of the art.
-        delay: text entrance after the cut when no beat is close (s).
+        position: ``'center'``, ``'upper'``, ``'lower'`` or a y fraction of
+            the art (16:9); ``vertical_y``: y fraction of the 9:16 frame
+            (default: same place on the art), always clamped to ``SAFE_BOX``.
+        delay: scene-text entrance after the cut when no beat is close (s).
         fade_in, fade_out: fade lengths (s); text is gone ``tail`` s before the cut.
         shadow: shadow opacity (0 = none); ``shadow_blur``/``shadow_offset`` in em.
+        underline: thin rule under the last line, ``underline_weight`` thick,
+            ``underline_gap`` below the baseline, ``underline_extend`` past
+            each end (all in em).
         rise: px (on 1080p) the text drifts up while fading in.
-        glitch: slice-offset glitch for ``glitch_frames`` video frames on entrance.
+        glitch: slice glitch + RGB split + flicker for ``glitch_frames``
+            video frames on entrance; ``glitch_out``: slices drift apart
+            while fading out.
     """
     font: str = "serif"
     weight: int = 500
     size: int = 80
     size_vertical: int | None = None
+    cap_height: float | None = None
+    cap_height_vertical: float | None = None
+    case: str | None = None
     color: tuple = (255, 255, 255)
     tracking: float = 0.03
     line_spacing: float = 1.08
     position: str | float = "center"
+    vertical_y: float | None = None
     delay: float = 0.35
     fade_in: float = 0.6
     fade_out: float = 0.45
@@ -82,9 +106,14 @@ class TextStyle:
     shadow: float = 0.6
     shadow_blur: float = 0.12
     shadow_offset: float = 0.035
+    underline: bool = False
+    underline_weight: float = 0.035
+    underline_gap: float = 0.19
+    underline_extend: float = 0.65
     rise: float = 6.0
     glitch: bool = False
     glitch_frames: int = 3
+    glitch_out: bool = False
     glitch_px: float = 0.10
     seed: int = 0
 
@@ -92,6 +121,25 @@ class TextStyle:
 DEFAULT_STYLE = TextStyle()
 END_CARD_STYLE = TextStyle(font="serif-italic", weight=400, size=60, tracking=0.06,
                            delay=0.25, fade_in=0.8, fade_out=0.0, tail=0.0, rise=0.0)
+#: reference-study §7: cap 0.05 H, centre y 0.495 H, underline at ~0.535 H,
+#: in 0.1-0.2 s with a light glitch, out 0.5-0.6 s breaking into slices.
+LYRIC_EDIT_STYLE = TextStyle(weight=500, cap_height=54, cap_height_vertical=58,
+                             tracking=0.06, position=0.495, vertical_y=0.435,
+                             delay=0.3, fade_in=0.15, fade_out=0.55, tail=0.15,
+                             shadow=0.35, shadow_blur=0.08, underline=True, rise=0.0,
+                             glitch=True, glitch_frames=2, glitch_out=True, glitch_px=0.08)
+PRESETS = {
+    "lyric-edit": dict(text_style=LYRIC_EDIT_STYLE, transitions="cut", scene_seconds=2.0,
+                       fade_in_start=0.4, fade_out_end=0.5),
+}
+
+
+def _resolve_style(arg, base: TextStyle) -> TextStyle:
+    if isinstance(arg, TextStyle):
+        return arg
+    if isinstance(arg, dict):
+        return replace(base, **arg)
+    return base
 
 
 class Scene:
@@ -101,13 +149,15 @@ class Scene:
         source: ``frame_fn(t) -> Canvas`` (t in seconds from the scene start),
             a list of frames (Canvas, (h, w, 3|4) uint8 arrays or PIL images;
             played cyclically, e.g. a :func:`studio.animate.render_loop`), or
-            ``None`` for solid black (end cards).
-        seconds: nominal length; beat snapping may move the cut slightly.
-        text: 1-3 words; ``\\n`` breaks lines.
-        text_style: a :class:`TextStyle` (or a dict of overrides).
+            ``None`` for solid black (end cards). 16:9 or square masters.
+        seconds: nominal length (default: the preset's, else 4); beat
+            snapping may move the cut slightly.
+        text: a few words or ``None``; ``\\n`` breaks lines.
+        text_style: a :class:`TextStyle`, or a dict of overrides on top of the
+            sequence's style (preset).
     """
 
-    def __init__(self, source=None, seconds: float = 4.0, text: str | None = None,
+    def __init__(self, source=None, seconds: float | None = None, text: str | None = None,
                  text_style: TextStyle | dict | None = None, *, frame_fn=None, frames=None):
         if frame_fn is not None:
             source = frame_fn
@@ -117,14 +167,14 @@ class Scene:
             source = list(source)
             if not source:
                 raise ValueError("frames is empty")
-        if not seconds or seconds <= 0:
+        if seconds is not None and seconds <= 0:
             raise ValueError("seconds must be > 0")
-        if isinstance(text_style, dict):
-            text_style = replace(DEFAULT_STYLE, **text_style)
         self.source = source
-        self.seconds = float(seconds)
+        self._seconds = None if seconds is None else float(seconds)
+        self.seconds = self._seconds or 4.0
         self.text = unicodedata.normalize("NFC", text) if text else None
-        self.style = text_style or DEFAULT_STYLE
+        self._style_arg = text_style
+        self.style = _resolve_style(text_style, DEFAULT_STYLE)
         self._cache: dict = {}
 
     def art(self, i: int, fps: int):
@@ -144,29 +194,55 @@ class Scene:
 
 
 class Sequence:
-    """Scenes in order, plus transitions and an optional end card.
+    """Scenes in order, plus transitions, lyrics and an optional end card.
 
     Args:
+        preset: ``None`` or ``'lyric-edit'`` (see module doc); explicit
+            arguments below win over the preset.
         transitions: ``'cut'``, ``'fade-black'`` or ``'dip'`` (a quick 3+3
-            frame dip to black, good on a beat); one name for every boundary
-            or a list per boundary. Going into the end card is ``'fade-black'``
-            unless a full list says otherwise.
+            frame dip to black); one name for every boundary or a list per
+            boundary. Going into the end card is ``'fade-black'`` unless a
+            full list says otherwise.
+        text_style: base style for every scene and the lyrics (scene dicts
+            override it).
+        fade_in_start, fade_out_end: fade from black at the very start / to
+            black at the end of the last scene (s).
+        lyrics: ``[(t_in, t_out, text), ...]`` in seconds of the video,
+            independent of cuts (``t_out`` = end of the fade-out).
         end_card: a :class:`Scene`, or a string shown in italic on black for
             ``end_seconds``.
     """
 
-    def __init__(self, scenes, fps: int = 12, video_fps: int = 24, transitions="cut",
-                 end_card=None, end_seconds: float = 2.5):
+    def __init__(self, scenes, fps: int = 12, video_fps: int = 24, transitions=None,
+                 end_card=None, end_seconds: float = 2.5, *, preset: str | None = None,
+                 text_style: TextStyle | dict | None = None, fade_in_start: float | None = None,
+                 fade_out_end: float | None = None, lyrics=None):
         scenes = list(scenes)
         if not scenes:
             raise ValueError("a sequence needs at least one scene")
         if video_fps % fps:
             raise ValueError(f"video_fps {video_fps} must be a multiple of fps {fps}")
+        if preset is not None and preset not in PRESETS:
+            raise ValueError(f"unknown preset {preset!r}; use {sorted(PRESETS)}")
+        p = PRESETS.get(preset, {})
+        self.preset = preset
+        self.text_style = _resolve_style(text_style, p.get("text_style", DEFAULT_STYLE))
+        for s in scenes:
+            s.style = _resolve_style(s._style_arg, self.text_style)
+            s.seconds = s._seconds or p.get("scene_seconds", 4.0)
+        transitions = p.get("transitions", "cut") if transitions is None else transitions
+        self.fade_in_start = p.get("fade_in_start", 0.0) if fade_in_start is None else fade_in_start
+        self.fade_out_end = p.get("fade_out_end", 0.0) if fade_out_end is None else fade_out_end
         if isinstance(end_card, str):
             end_card = Scene(None, end_seconds, end_card, END_CARD_STYLE)
         self.scenes = scenes
         self.end_card = end_card
         self.fps, self.video_fps = fps, video_fps
+        self.lyrics = [(float(a), float(b), unicodedata.normalize("NFC", txt))
+                       for a, b, txt in (lyrics or []) if txt]
+        for a, b, _ in self.lyrics:
+            if b <= a:
+                raise ValueError(f"lyric ends before it starts: {a}..{b}")
         nb = len(self.all_scenes) - 1
         if isinstance(transitions, str):
             if transitions not in TRANSITIONS:
@@ -210,6 +286,18 @@ class Shot:
         return self.end - self.start
 
 
+@dataclass
+class Cue:
+    """Words on screen from ``t_in`` (fade-in starts) to ``t_out`` (fade-out
+    ends); never shown at or after ``hard_end``."""
+    text: str
+    t_in: float
+    t_out: float
+    hard_end: float
+    style: TextStyle
+    key: int
+
+
 def _nearest_beat(beats, target, lo, hi):
     c = beats[(beats >= lo - 1e-9) & (beats <= hi + 1e-9)]
     if not len(c):
@@ -218,7 +306,7 @@ def _nearest_beat(beats, target, lo, hi):
 
 
 def plan(seq: Sequence, beat_times=None) -> list[Shot]:
-    """Work out cut and text times.
+    """Work out cut and scene-text times.
 
     Without beats each scene lasts its nominal ``seconds``. With
     ``beat_times`` every cut moves to the beat nearest ``previous cut +
@@ -245,8 +333,10 @@ def plan(seq: Sequence, beat_times=None) -> list[Shot]:
         prev = end
     shots = []
     for k, (s, (a, b)) in enumerate(zip(scenes, cuts)):
-        fb = TRANSITIONS[seq.transitions[k - 1]] if k > 0 else 0.0
+        fb = TRANSITIONS[seq.transitions[k - 1]] if k > 0 else seq.fade_in_start
         fa = TRANSITIONS[seq.transitions[k]] if k < len(scenes) - 1 else 0.0
+        if k == n_main - 1:
+            fa = max(fa, seq.fade_out_end)
         fb, fa = min(fb, (b - a) / 3), min(fa, (b - a) / 3)
         tin = tout = None
         if s.text:
@@ -263,6 +353,17 @@ def plan(seq: Sequence, beat_times=None) -> list[Shot]:
             tout = max(tout, tin + 2 / vf)
         shots.append(Shot(s, k, a, b, tin, tout, fb, fa))
     return shots
+
+
+def cues(seq: Sequence, shots: list[Shot]) -> list[Cue]:
+    """All text on the timeline: scene texts (ending at their cut) + lyrics."""
+    vf = seq.video_fps
+    q = lambda t: round(t * vf) / vf  # noqa: E731
+    out = [Cue(s.scene.text, s.text_in, s.text_out, s.end, s.scene.style, s.index)
+           for s in shots if s.scene.text]
+    for i, (a, b, txt) in enumerate(seq.lyrics):
+        out.append(Cue(txt, q(a), q(b), q(b) + 1 / vf, seq.text_style, 1000 + i))
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -302,6 +403,41 @@ def _place(rgb, W, H):
     return out, (x, y, w * s, h * s)
 
 
+def _is_square(frame) -> bool:
+    if frame is None:
+        return False
+    if isinstance(frame, Canvas):
+        return frame.w == frame.h
+    if isinstance(frame, Image.Image):
+        return frame.width == frame.height
+    a = np.asarray(frame)
+    return a.ndim == 3 and a.shape[0] == a.shape[1]
+
+
+def crop_square(frame, aspect: str) -> np.ndarray:
+    """Local fallback for ``export.crop_master``: the centred ``'16x9'`` band
+    or ``'9x16'`` column of a square master (320x320 -> rows / cols 70-250)."""
+    rgb = _rgb(frame)
+    h, w = rgb.shape[:2]
+    aspect = aspect.replace(":", "x")
+    if aspect == "16x9":
+        ch = round(w * 9 / 16)
+        y = (h - ch) // 2
+        return rgb[y:y + ch]
+    if aspect == "9x16":
+        cw = round(h * 9 / 16)
+        x = (w - cw) // 2
+        return rgb[:, x:x + cw]
+    raise ValueError("aspect must be '16x9' or '9x16'")
+
+
+def _crop_master(frame, aspect):
+    cm = getattr(export, "crop_master", None)
+    if cm is not None and isinstance(frame, Canvas):
+        return _rgb(cm(frame, aspect))
+    return crop_square(frame, aspect)
+
+
 def letterbox_vertical(frame):
     """Fallback 9:16 layout: art at the largest integer scale (320x180 -> x3),
     centred on black. Returns ``(rgb 1920x1080x3, art_rect)``."""
@@ -318,11 +454,15 @@ def _vertical_fn(mode):
     dv = getattr(export, "derive_vertical", None)
     if dv is None:
         return letterbox_vertical
+    try:
+        wants_rect = "return_rect" in inspect.signature(dv).parameters
+    except (TypeError, ValueError):
+        wants_rect = False
 
     def via_export(frame):
         if not isinstance(frame, Canvas):
             return letterbox_vertical(frame)
-        out = dv(frame)
+        out = dv(frame, return_rect=True) if wants_rect else dv(frame)
         rect = None
         if isinstance(out, tuple):
             out, rect = out[0], (out[1] if len(out) > 1 else None)
@@ -348,6 +488,22 @@ def _font(name: str, size: int, weight: int):
     return f
 
 
+@lru_cache(maxsize=32)
+def _cap_ratio(name: str, weight: int) -> float:
+    return -_font(name, 200, weight).getbbox("H", anchor="ls")[1] / 200
+
+
+def _font_size(style: TextStyle, vertical: bool) -> int:
+    if vertical:
+        cap = style.cap_height_vertical or (style.cap_height and style.cap_height * 1.07)
+        if cap:
+            return round(cap / _cap_ratio(style.font, style.weight))
+        return style.size_vertical or round(style.size * 0.86)
+    if style.cap_height:
+        return round(style.cap_height / _cap_ratio(style.font, style.weight))
+    return style.size
+
+
 def _line_width(f, line, track):
     return f.getlength(line) + track * max(len(line) - 1, 0)
 
@@ -359,6 +515,7 @@ class _TextLayer:
     mask: np.ndarray      # float32 0..1 (h, w)
     shadow: np.ndarray    # float32 0..1 (h, w), already offset
     size: int
+    ink_w: int            # width of the widest line incl. underline
 
 
 @lru_cache(maxsize=64)
@@ -366,17 +523,22 @@ def text_layer(text: str, style: TextStyle, size: int, max_w: int) -> _TextLayer
     """Rasterise ``text`` (alpha mask + blurred shadow), shrinking the font
     until every line fits ``max_w``. ``x``/``y`` are the offsets of the
     optical centre (cap-height middle) inside the layer."""
+    if style.case == "upper":
+        text = text.upper()
+    elif style.case == "lower":
+        text = text.lower()
     lines = text.split("\n")
+    ext = style.underline_extend if style.underline else 0.0
     while True:
         f = _font(style.font, size, style.weight)
         track = style.tracking * size
         widths = [_line_width(f, ln, track) for ln in lines]
-        if max(widths) <= max_w or size <= 12:
+        if max(widths) + 2 * ext * size <= max_w or size <= 12:
             break
         size = int(size * 0.94)
     cap_top = f.getbbox("H", anchor="ls")[1]          # negative: above baseline
     lead = round(size * style.line_spacing)
-    margin = int(size * 0.6)
+    margin = int(size * (0.6 + ext))
     W = int(max(widths)) + 2 * margin
     base0 = margin + int(-cap_top) + int(size * 0.25)   # room for stacked marks
     H = base0 + lead * (len(lines) - 1) + int(size * 0.35) + margin
@@ -390,6 +552,13 @@ def text_layer(text: str, style: TextStyle, size: int, max_w: int) -> _TextLayer
                 continue
             cx = x0 + f.getlength(ln[:ci]) + track * ci
             d.text((cx, by), ch, font=f, fill=255, anchor="ls")
+    if style.underline:
+        lw = widths[-1] - track          # trailing tracking is not ink
+        uy = base0 + (len(lines) - 1) * lead + round(style.underline_gap * size)
+        th = max(1, round(style.underline_weight * size))
+        ux0 = round((W - lw) / 2 - ext * size)
+        ux1 = round((W + lw) / 2 + ext * size)
+        d.rectangle([ux0, uy, ux1 - 1, uy + th - 1], fill=255)
     mask = np.asarray(img, np.float32) / 255.0
     cy = (base0 + cap_top / 2) + (len(lines) - 1) * lead / 2   # optical centre
     off = max(1, round(style.shadow_offset * size))
@@ -397,7 +566,8 @@ def text_layer(text: str, style: TextStyle, size: int, max_w: int) -> _TextLayer
     sh = np.asarray(sh_img, np.float32) / 255.0
     sh = np.roll(sh, off, axis=0)
     sh[:off] = 0
-    return _TextLayer(W // 2, int(round(cy)), mask, np.clip(sh * 1.6, 0, 1), size)
+    ink_w = int(max(widths) + 2 * ext * size)
+    return _TextLayer(W // 2, int(round(cy)), mask, np.clip(sh * 1.6, 0, 1), size, ink_w)
 
 
 def _smooth(u):
@@ -405,18 +575,18 @@ def _smooth(u):
     return u * u * (3 - 2 * u)
 
 
-def _text_alpha(shot: Shot, t: float):
-    """(alpha, entrance progress) at time ``t``."""
-    st = shot.scene.style
-    tin, tout = shot.text_in, shot.text_out
-    if tin is None or t < tin or t >= tout + 1e-9 and st.fade_out > 0 or t >= shot.end:
-        return 0.0, 0.0
+def _text_alpha(cue: Cue, t: float):
+    """(alpha, entrance progress, exit progress) at time ``t``."""
+    st = cue.style
+    tin, tout = cue.t_in, cue.t_out
+    if t < tin or (t >= tout + 1e-9 and st.fade_out > 0) or t >= cue.hard_end - 1e-9:
+        return 0.0, 0.0, 0.0
     span = tout - tin
     fi = min(st.fade_in, span / 2)
     fo = min(st.fade_out, span / 2)
     p_in = _smooth((t - tin) / fi) if fi > 0 else 1.0
     p_out = _smooth((tout - t) / fo) if fo > 0 else 1.0
-    return p_in * p_out, p_in
+    return p_in * p_out, p_in, p_out
 
 
 def _glitch(arr, rng, amp):
@@ -433,7 +603,7 @@ def _glitch(arr, rng, amp):
 
 
 def _composite(frame, layer: _TextLayer, cx, cy, alpha, color, shadow_op,
-               glitch_rng=None, glitch_amp=0):
+               glitch_rng=None, glitch_amp=0, rgb_split=True):
     """Blend the text layer onto ``frame`` (float32 HxWx3, 0..255) in place,
     with its optical centre at (cx, cy); clipped to the frame."""
     if alpha <= 0:
@@ -448,7 +618,7 @@ def _composite(frame, layer: _TextLayer, cx, cy, alpha, color, shadow_op,
     region = frame[fy0:fy1, fx0:fx1]
     if glitch_rng is not None:
         base = _glitch(layer.mask, glitch_rng, glitch_amp)
-        split = max(1, glitch_amp // 3)
+        split = max(1, glitch_amp // 3) if rgb_split else 0
         masks = [np.roll(base, -split, 1), base, np.roll(base, split, 1)]  # R, G, B
         shadow = _glitch(layer.shadow, glitch_rng, glitch_amp)
     else:
@@ -469,10 +639,13 @@ class _Renderer:
     def __init__(self, seq: Sequence, beat_times=None, vertical="auto"):
         self.seq = seq
         self.shots = plan(seq, beat_times)
+        self.cues = cues(seq, self.shots)
         self.duration = self.shots[-1].end
         self.vertical = _vertical_fn(vertical)
         first = next((s.art(0, seq.fps) for s in seq.all_scenes if s.source is not None), None)
         self.shape = _rgb(first).shape[:2] if first is not None else (180, 320)
+        if self.shape[0] == self.shape[1]:            # square master: 16:9 band
+            self.shape = (round(self.shape[1] * 9 / 16), self.shape[1])
         self.n_frames = int(round(self.duration * seq.video_fps))
 
     def shot_at(self, t):
@@ -481,55 +654,71 @@ class _Renderer:
                 return s
         return self.shots[-1]
 
+    def _art_frame(self, art, vertical):
+        if art is None:
+            black = _rgb(None, self.shape)
+            return letterbox_vertical(black) if vertical else _place(black, W169, H169)
+        if _is_square(art):
+            return _place(_crop_master(art, "9x16" if vertical else "16x9"),
+                          *((W916, H916) if vertical else (W169, H169)))
+        if vertical:
+            return self.vertical(art)
+        return _place(_rgb(art), W169, H169)
+
     def frame(self, t: float, vertical: bool = False) -> np.ndarray:
         sh = self.shot_at(t)
         local = t - sh.start
         ai = int(local * self.seq.fps + 1e-6)
-        art = sh.scene.art(ai, self.seq.fps)
-        if vertical:
-            if art is None:
-                img, rect = letterbox_vertical(_rgb(None, self.shape))
-            else:
-                img, rect = self.vertical(art)
-        else:
-            img, rect = _place(_rgb(art, self.shape), W169, H169)
+        img, rect = self._art_frame(sh.scene.art(ai, self.seq.fps), vertical)
         out = img.astype(np.float32)
-        st = sh.scene.style
-        if sh.scene.text:
-            a, p_in = _text_alpha(sh, t)
-            gk = int(round((t - sh.text_in) * self.seq.video_fps))
-            glitching = st.glitch and 0 <= gk < st.glitch_frames
-            if glitching:  # flicker on: bright, dim, bright...
-                a = max(a, 0.85 if gk % 2 == 0 else 0.35)
-            if a > 0:
-                if vertical:
-                    size = st.size_vertical or round(st.size * 0.86)
-                    x0, y0, x1, y1 = export.SAFE_BOX
-                    max_w = x1 - x0 - 24
-                else:
-                    size, max_w = st.size, int(W169 * 0.84)
-                layer = text_layer(sh.scene.text, st, size, max_w)
-                frac = POSITIONS.get(st.position, st.position)
-                cx = rect[0] + rect[2] / 2
-                cy = rect[1] + float(frac) * rect[3]
-                if vertical:  # keep the ink inside the safe box (TikTok UI)
-                    x0, y0, x1, y1 = export.SAFE_BOX
-                    half = layer.x - int(layer.size * 0.6)        # ink half-width
-                    cx = min(max(W916 / 2, x0 + half), x1 - half)
-                    up, down = layer.y, layer.mask.shape[0] - layer.y
-                    m = int(layer.size * 0.6)
-                    cy = min(max(cy, y0 + up - m), y1 - down + m)
-                scale = (H169 if not vertical else W916) / 1080
-                cy -= st.rise * scale * (1 - p_in)
-                rng, amp = None, 0
-                if glitching:
-                    rng = np.random.default_rng([st.seed, sh.index, gk])
-                    amp = max(2, int(st.glitch_px * layer.size))
-                _composite(out, layer, cx, cy, a, st.color, st.shadow, rng, amp)
+        for cue in self.cues:
+            if cue.t_in - 1e-9 <= t < cue.hard_end:
+                self._draw_cue(out, cue, t, rect, vertical)
         m = self._brightness(sh, t)
         if m < 1:
             out *= m
         return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+    def _draw_cue(self, out, cue: Cue, t, rect, vertical):
+        st = cue.style
+        vf = self.seq.video_fps
+        a, p_in, p_out = _text_alpha(cue, t)
+        gk = int(round((t - cue.t_in) * vf))
+        glitch_in = st.glitch and 0 <= gk < st.glitch_frames
+        if glitch_in:  # flicker on: bright, dim, bright...
+            a = max(a, 0.85 if gk % 2 == 0 else 0.35)
+        if a <= 0:
+            return
+        size = _font_size(st, vertical)
+        if vertical:
+            x0, y0, x1, y1 = export.SAFE_BOX
+            max_w = x1 - x0 - 24
+        else:
+            max_w = int(W169 * 0.84)
+        layer = text_layer(cue.text, st, size, max_w)
+        frac = float(POSITIONS.get(st.position, st.position))
+        cx = rect[0] + rect[2] / 2
+        cy = rect[1] + frac * rect[3]
+        if vertical:  # keep the ink inside the safe box (TikTok UI)
+            if st.vertical_y is not None:
+                cy = st.vertical_y * H916
+            x0, y0, x1, y1 = export.SAFE_BOX
+            half = layer.ink_w / 2
+            cx = min(max(W916 / 2, x0 + half), x1 - half)
+            up, down = layer.y, layer.mask.shape[0] - layer.y
+            m = int(layer.size * 0.6)
+            cy = min(max(cy, y0 + up - m), y1 - down + m)
+        scale = (H169 if not vertical else W916) / 1080
+        cy -= st.rise * scale * (1 - p_in)
+        rng, amp, split = None, 0, True
+        if glitch_in:
+            rng = np.random.default_rng([st.seed, cue.key, gk])
+            amp = max(2, int(st.glitch_px * layer.size))
+        elif st.glitch_out and p_out < 1:   # break into drifting slices
+            rng = np.random.default_rng([st.seed, cue.key, 7919, gk])
+            amp = max(1, int(st.glitch_px * layer.size * 1.5 * (1 - p_out)))
+            split = False
+        _composite(out, layer, cx, cy, a, st.color, st.shadow, rng, amp, split)
 
     @staticmethod
     def _brightness(sh: Shot, t):
@@ -546,6 +735,8 @@ def frame_at(seq: Sequence, t: float, vertical: bool = False, beat_times=None,
              vertical_mode="auto") -> np.ndarray:
     """One output frame (H, W, 3) uint8 at time ``t`` — for previews/tests."""
     return _Renderer(seq, beat_times, vertical_mode).frame(t, vertical)
+
+
 
 
 # --------------------------------------------------------------------------

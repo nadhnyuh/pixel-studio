@@ -215,3 +215,98 @@ def test_render_mp4s(tmp_path, pal):
     p = _probe(res2["16x9"])
     assert {s["codec_type"] for s in p["streams"]} == {"video", "audio"}
     assert float(p["format"]["duration"]) == pytest.approx(2.5, abs=0.08)   # audio padded
+
+
+# --- lyric-edit preset (docs/research/reference-study.md §1, §7, §8) -------
+
+def dark_scene(text=None, **kw):
+    return Scene([solid((14, 16, 30))], text=text, **kw)
+
+
+def test_lyric_edit_preset_defaults():
+    seq = Sequence([dark_scene("if only"), dark_scene(), dark_scene("you knew")],
+                   preset="lyric-edit")
+    shots = plan(seq)
+    assert [s.seconds for s in shots] == [2.0, 2.0, 2.0]            # ~1 bar each
+    assert seq.transitions == ["cut", "cut"]
+    assert shots[0].fade_before > 0 and shots[-1].fade_after > 0    # fade only at ends
+    assert shots[0].fade_after == 0 and shots[1].fade_before == 0
+    assert shots[1].text_in is None                                 # text=None is fine
+    st = shots[0].scene.style
+    assert st.underline and st.glitch and st.fade_in <= 0.2 and 0.5 <= st.fade_out <= 0.6
+    # explicit args still win; dict overrides sit on top of the preset style
+    s2 = Sequence([dark_scene("x", text_style={"case": "upper"})], preset="lyric-edit",
+                  transitions="dip")
+    assert s2.scenes[0].style.case == "upper" and s2.scenes[0].style.underline
+    with pytest.raises(ValueError):
+        Sequence([dark_scene()], preset="nope")
+
+
+def test_lyric_edit_text_metrics():
+    seq = Sequence([dark_scene("REMEMBER")], preset="lyric-edit", fade_in_start=0)
+    img = frame_at(seq, 1.0)
+    pts = white_px(img, 200)
+    rows = np.unique(pts[:, 0])
+    # underline: a thin full-width-of-text rule, the widest white row run
+    widths = {r: np.ptp(pts[pts[:, 0] == r][:, 1]) for r in rows}
+    ul = max(widths, key=widths.get)
+    assert abs(ul / 1080 - 0.535) < 0.012
+    letters = pts[pts[:, 0] < ul - 4]
+    cap = np.ptp(letters[:, 0]) + 1
+    assert 50 <= cap <= 58                                           # 0.05 H
+    assert abs(letters[:, 0].mean() / 1080 - 0.495) < 0.015          # centred
+    assert widths[ul] > np.ptp(letters[:, 1]) + 60                   # extends past the text
+    v = frame_at(seq, 1.0, vertical=True)
+    vp = white_px(v, 200)
+    x0, y0, x1, y1 = export.SAFE_BOX
+    assert vp[:, 1].min() >= x0 and vp[:, 1].max() < x1
+    assert 0.40 < vp[:, 0].mean() / 1920 < 0.47
+
+
+def test_glitch_out_breaks_text_into_slices():
+    a = Sequence([dark_scene("you knew")], preset="lyric-edit")
+    b = Sequence([dark_scene("you knew", text_style={"glitch_out": False})], preset="lyric-edit")
+    t = plan(a)[0].text_out - 0.2
+    assert not np.array_equal(frame_at(a, t), frame_at(b, t))
+    assert np.array_equal(frame_at(a, t), frame_at(a, t))
+
+
+def test_lyrics_run_across_cuts():
+    seq = Sequence([dark_scene(), dark_scene()], preset="lyric-edit",
+                   lyrics=[(1.0, 3.5, "across the cut")])
+    assert len(white_px(frame_at(seq, 0.5), 200)) == 0
+    assert len(white_px(frame_at(seq, 1.95), 200)) > 300
+    assert len(white_px(frame_at(seq, 2.1), 200)) > 300          # still there after the cut
+    assert len(white_px(frame_at(seq, 3.6), 200)) == 0
+    with pytest.raises(ValueError):
+        Sequence([dark_scene()], lyrics=[(2, 1, "bad")])
+
+
+def square_master():
+    a = np.zeros((320, 320, 3), np.uint8)
+    a[:, :, 0] = np.arange(320)[None, :] % 256       # x in red
+    a[:, :, 1] = np.arange(320)[:, None] % 256       # y in green
+    return a
+
+
+def test_square_master_crops(monkeypatch):
+    monkeypatch.delattr(export, "crop_master", raising=False)
+    seq = Sequence([Scene([square_master()], 1.0)])
+    h = frame_at(seq, 0.0)
+    v = frame_at(seq, 0.0, vertical=True)
+    assert np.array_equal(h[::6, ::6], square_master()[70:250])            # rows 70-250 x6
+    assert np.array_equal(v[::6, ::6], square_master()[:, 70:250])         # cols 70-250 x6
+
+
+def test_square_master_uses_export_crop_master(monkeypatch, pal):
+    calls = []
+
+    def fake(canvas, aspect):
+        calls.append(aspect)
+        w, h = (320, 180) if aspect == "16x9" else (180, 320)
+        return Canvas(w, h, pal, fill="red")
+    monkeypatch.setattr(export, "crop_master", fake, raising=False)
+    seq = Sequence([Scene([Canvas(320, 320, pal, fill="ink")], 1.0)])
+    frame_at(seq, 0.0)
+    frame_at(seq, 0.0, vertical=True)
+    assert calls == ["16x9", "9x16"]
