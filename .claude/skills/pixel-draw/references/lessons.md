@@ -20,6 +20,7 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 ## Hình khối & tay nghề
 - Mây vẽ bằng **nét viền 1px** → khối có 3 sắc; viền sáng chỉ ở đỉnh hướng nguồn sáng; mây gần che viền mây xa; xoá gạch lơ lửng.
 - **Dải thẳng như kẻ thước** (trời, ranh đất) → răng cưa/dither/gợn.
+- Halo nhiều dải: **dải ngoài một màu lạnh đặc, bán kính >2× lõi** → đọc là đám mây/miếng dán; dải ngoài mỏng, dither trộn nền, lõi đủ lớn (pier-lantern v2).
 - Mây ti/hạt **lặp đều như mã Morse** → cụm ngẫu nhiên có seed.
 - Bóng là **khối chữ nhật cạnh đứng** → theo hướng mặt phẳng; sương không cắt mất silhouette.
 - Cây xa/gần **nhiễu, pixel mồ côi** → cụm liền, mũ tuyết thành đoạn liền.
