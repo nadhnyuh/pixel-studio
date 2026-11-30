@@ -121,3 +121,11 @@ round 2: before 9 warn (.093) → coat/hat sáng hơn (mat_2/4, rim acc_1): cont
 round 3: before contrast .105 → h34 + coat mat_3/4: contrast .142 PASS phần tương phản, còn boxy (fill .89, head/shoulder .79); 9 warn. Thử pose 'sit': contrast .205 nhưng fill .91 và mất dáng câu cá → hoàn nguyên 'fish'.
 Số cuối v5: seam 0, 20 pass/9 warn/0 fail; motion 2.6% PASS; depth PASS; values .302; thumb .082; silhouette 1.17; figure_readable WARN chỉ còn boxy.
 Yếu thật: người vẫn hơi khối (bbox gồm cần câu/chân duỗi), thumbnail/silhouette tổng không đổi, p99 .63.
+
+## v6 — scene_v6.py (lượt cuối; sửa đủ 3 lỗi nặng critique/v7); final/ = v6, v5 trong final/v5
+Đã sửa: (1) người: áo xanh 3 giá trị (amb_5/8/10) + rim acc_1, khăn acc_0 khối 4x3 + đuôi 2x3 phía đèn, mũ khác sắc áo, đầu bo 4 góc; figures= chỉ ôm thân (183,144,14,24). (2) trăng: 3 vùng tối lệch trái cỡ khác nhau + terminator 1px bên phải, hết chữ thập. (3) góc dưới trái: phản chiếu buồm đứt quãng, thuyền nhỏ + phản chiếu, 3 tảng đá viền lạnh, vệt trăng lăn tăn. Lõi đèn +bậc (p99 vẫn .63). Khung render 24 fps thật (192 frame) để motion đo trên file final không bị chia đôi.
+round 1: before v5 (đo 24fps: motion 1.33%, figure boxy fill .89 hộp gồm cần câu) → after 11 warn/0 fail: motion 1.75%, figure contrast .056 (hộp sai vị trí).
+round 2: before 11 warn → sửa hộp thân + áo sáng: figure_readable contrast .36 PASS, head/shoulder .69 PASS, còn fill .83 (>.8); 11 warn.
+round 3: before 11 warn → ripple t*12, glints t*8, fireflies 34: motion ≥2% PASS → 10 warn/0 fail (flicker 10 mới, orphans 2.0% sát ngưỡng fail).
+Số cuối (192 frame, 24 fps): 19 pass/10 warn/0 fail: orphans 1.99%, silhouette 1.17, values .302 (3/5), thumb .083, banding 14, flicker 10, p99 .63, colors 17, straight 1, figure fill .83. depth PASS, motion PASS, mp4 1.3MB.
+Yếu thật: silhouette 1.17 và p99 .63 không đổi; người nhỏ (~24px), mũ vẫn xám; orphans sát ngưỡng fail; quầng đèn vẫn đốm; palette chỉ cam + xanh (≥2 họ nhưng không có ấm trung).
