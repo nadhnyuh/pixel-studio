@@ -361,7 +361,7 @@ def flicker_mask(frames) -> np.ndarray:
 # ==========================================================================
 def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
            text=None, mask=None, bg: str | None = None, max_colors: int | None = None,
-           mood: str | None = None) -> Report:
+           mood: str | None = None, layers=None) -> Report:
     """Run the self-review checklist on a Canvas or a list of frames.
 
     Args:
@@ -372,6 +372,9 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         focal: ``(x, y, w, h)`` of the focal subject at 1x; if omitted the
             highest-contrast tile is used (and its checks only warn).
         text: list of ``(x, y, w, h)`` caption/text boxes (safe-zone check).
+        layers: cinematic only: ``(back, mid, front)`` for the ``depth`` check, each a
+            bool ``(h, w)`` mask or an ``(x, y, w, h)`` rect; default = y bands
+            (right for side-lit landscapes; give layers for one-point perspective).
         mask: bool ``(h, w)`` array of intended texture/FX pixels (stars,
             sparkles, rain) excluded from orphan and flicker checks.
         bg: background colour assumed behind transparent pixels.
@@ -570,7 +573,7 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         add(Check("loop_seam", SKIP, None, "", "single image"))
         add(Check("flicker", SKIP, None, "", "single image"))
     if kind == "cinematic":
-        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood, ex, text)
+        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood, ex, text, layers)
     return rep
 
 
@@ -723,7 +726,7 @@ def fx_speck_mask(canvas, min_dl: float = 0.18) -> np.ndarray:
     return (d != TRANSPARENT) & (diff_min >= min_dl)
 
 
-def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None):
+def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None, layers=None):
     st = cinematic_stats(frames, bg, focal)
     mood = mood or st["mood_auto"]
     if mood not in ("night", "day"):
@@ -789,7 +792,7 @@ def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None):
                   "reads as a still" if st["motion"] < MOTION_MIN else ""))
         add(Check("pulse", PASS if st["pulse"] <= PULSE else WARN, st["pulse"],
                   f"busiest step / mean step of changed px, warn>{PULSE}"))
-    _scene_checks(rep, frames, bg, ex, text)
+    _scene_checks(rep, frames, bg, ex, text, layers)
 
 
 def _target_rings(L, data) -> tuple[int, tuple]:
@@ -845,21 +848,39 @@ def _straight_bands(data, ex) -> list:
 
 DEPTH_BANDS = (0.40, 0.75)    #: y split: back < 40% <= mid < 75% <= front
 DEPTH_MIN_SPREAD = 0.05       #: max-min mean OKLab L over the 3 layers, warn below
-DEPTH_HAZE = 0.005            #: back must be paler (C) / cooler / lighter than mid by this much
+DEPTH_HAZE = 0.005            #: back must be paler (C) / cooler than mid by this much
+DEPTH_DARKER = 0.02           #: back darker than mid by more than this always warns
 
 
-def _depth_check(rep, L, C, lab, acc, ex):
-    """``depth``: warn-only. Layers = y bands (back top 40%, mid, front bottom 25%);
+def _layer_mask(spec, shape):
+    a = np.asarray(spec)
+    if a.dtype == bool and a.shape == shape:
+        return a
+    x, y, w, h = (int(v) for v in spec)
+    m = np.zeros(shape, bool)
+    m[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = True
+    return m
+
+
+def _depth_check(rep, L, C, lab, acc, ex, layers=None):
+    """``depth``: warn-only. Layers = ``layers`` (back, mid, front; masks or
+    rects) or, by default, y bands (back top 40%, mid, front bottom 25%);
     lamp/accent px and masked FX px are left out of the means. Warns when the
-    three mean L are within DEPTH_MIN_SPREAD (flat) or the back is not hazier
-    than the mid (neither lighter, less chromatic nor cooler)."""
+    three mean L are within DEPTH_MIN_SPREAD (flat), the back is darker than
+    the mid, or the back is neither lighter, less chromatic nor cooler."""
     h = L.shape[0]
-    y = np.arange(h)[:, None] * np.ones_like(L)
+    if layers is None:
+        y = np.arange(h)[:, None] * np.ones_like(L)
+        cuts = (0, int(h * DEPTH_BANDS[0]), int(h * DEPTH_BANDS[1]), h)
+        ms_ = [(y >= cuts[i]) & (y < cuts[i + 1]) for i in range(3)]
+    else:
+        if len(layers) != 3:
+            raise ValueError("layers must be (back, mid, front)")
+        ms_ = [_layer_mask(s, L.shape) for s in layers]
     keep = ~acc & ~ex
-    cuts = (0, int(h * DEPTH_BANDS[0]), int(h * DEPTH_BANDS[1]), h)
     ms = []
-    for i in range(3):
-        m = keep & (y >= cuts[i]) & (y < cuts[i + 1])
+    for m in ms_:
+        m = m & keep
         if m.sum() < 0.02 * L.size:
             rep.checks.append(Check("depth", SKIP, None, "", "a layer has too few px"))
             return
@@ -867,15 +888,17 @@ def _depth_check(rep, L, C, lab, acc, ex):
                    float((lab[..., 1][m] + lab[..., 2][m]).mean())))
     (lb, cb, wb), (lm, cm, wm), (lf, _, _) = ms
     spread = max(lb, lm, lf) - min(lb, lm, lf)
+    darker = lb < lm - DEPTH_DARKER
     hazy = lb >= lm + DEPTH_HAZE or cb <= cm - DEPTH_HAZE or wb <= wm - DEPTH_HAZE
     bad = [s for s, f in (("flat: 3 layers near-equal L", spread < DEPTH_MIN_SPREAD),
-                          ("back not paler/cooler than mid", not hazy)) if f]
+                          ("back darker than mid", darker),
+                          ("back not paler/cooler than mid", not hazy and not darker)) if f]
     rep.checks.append(Check("depth", WARN if bad else PASS, round(spread, 3),
-                            f"mean L spread back/mid/front >={DEPTH_MIN_SPREAD}, back paler or cooler than mid",
+                            f"mean L spread back/mid/front >={DEPTH_MIN_SPREAD}, back not darker than mid, paler or cooler",
                             "; ".join(bad) or f"L {lb:.2f}/{lm:.2f}/{lf:.2f}"))
 
 
-def _scene_checks(rep, frames, bg, ex, text):
+def _scene_checks(rep, frames, bg, ex, text, layers=None):
     """Cinematic-only review checks added after the style targets:
     target_rings, straight_band, outshine, text_clutter, orphan_fx_mask."""
     add = rep.checks.append
@@ -909,7 +932,7 @@ def _scene_checks(rep, frames, bg, ex, text):
                   "a non-source is as bright as the light" if share > OUTSHINE_AREA else ""))
     else:
         add(Check("outshine", SKIP, None, "", "no accent light"))
-    _depth_check(rep, L, C, lab, acc, ex)
+    _depth_check(rep, L, C, lab, acc, ex, layers)
     if text:
         worst, bright = 0, 0.0
         for (x, y, bw, bh) in text:

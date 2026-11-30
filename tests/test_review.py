@@ -365,4 +365,38 @@ def test_cinematic_depth_pass_and_fail():
     r.rect(0, 72, 320, 63, "amb_6")
     r.rect(0, 135, 320, 45, "amb_0")
     rr = review(r, "cinematic")
-    assert rr.status("depth") == "warn" and "paler" in rr["depth"].note
+    assert rr.status("depth") == "warn" and "darker" in rr["depth"].note
+
+
+def _load_master(name):
+    import numpy as np
+    from pathlib import Path
+    from PIL import Image
+    from studio.palette import Palette, rgb_to_hex
+    p = Path(__file__).resolve().parents[1] / "works" / name / "final" / "master.png"
+    if not p.exists():
+        pytest.skip("work master not present")
+    a = np.array(Image.open(p).convert("RGBA"))
+    cols, inv = np.unique(a[..., :3].reshape(-1, 3), axis=0, return_inverse=True)
+    c = Canvas(a.shape[1], a.shape[0], Palette("t", [rgb_to_hex(x) for x in cols]))
+    c.data = inv.reshape(a.shape[:2]).astype(np.uint8)
+    return c
+
+
+def test_depth_back_darker_than_mid_warns_snow_lamp():
+    # measured: mean L back/mid/front = 0.14/0.24/0.20 (y bands), spread 0.10 but back is darker
+    rep = review(_load_master("2026-11-30-snow-lamp"), "cinematic")
+    assert rep.status("depth") == "warn" and "darker" in rep["depth"].note
+
+
+def test_depth_layers_for_one_point_perspective_neon_alley():
+    c = _load_master("2026-11-30-neon-alley")
+    assert review(c, "cinematic").status("depth") == "warn"        # y bands misread the alley
+    mid = np.zeros((320, 320), bool)
+    mid[60:240] = True
+    mid[110:200, 125:195] = False                                  # walls, not the fog
+    layers = ((125, 110, 70, 90), mid, (0, 240, 320, 80))          # fog (L .37) / walls (.16) / floor
+    rep = review(c, "cinematic", layers=layers)
+    assert rep.status("depth") == "pass", rep["depth"].line()
+    with pytest.raises(ValueError):
+        review(c, "cinematic", layers=(layers[0], layers[1]))
