@@ -18,15 +18,26 @@ default**; add Vietnamese only if the user asked for a VN post. Checklist and ca
    `python3 -m studio.ipguard works/<w>/brief.md works/<w>/final/caption.md` → exit 0.
    Also check the on-image text and the folder slug. Fix and re-run until clean; never use `--allow`
    for a real franchise/brand name, only for a proven plain-word collision (note it in caption.md).
-4. **Render** with a short `final/make_post.py` that imports `scene` from `../scene.py`:
+4. **Render** from the **square 320×320 master** (the house format; reference-study §8). Cut both
+   crops with `studio.export.crop_master` (16:9 = rows 70–250 → 1920×1080; 9:16 = cols 70–250 →
+   1080×1920 at ×6). Keep focal light and text inside the central 180×180. Write a short
+   `final/make_post.py` that imports `scene` from `../scene.py`:
    ```python
+   from studio.export import crop_master
    frames = render_loop(scene, LOOP, 12)                       # or [scene(0)] for a still
-   tall = [compose_vertical(f, TEXT) for f in frames]
-   save_mp4(tall, FINAL / "post.mp4", fps=12, repeat=R)        # R loops → 6–15 s total
-   save_mp4([compose_vertical(f) for f in frames], FINAL / "post_notext.mp4", fps=12, repeat=R)
+   wide = [crop_master(f, "16x9") for f in frames]             # primary, 1920×1080
+   save_mp4(wide, FINAL / "loop_16x9.mp4", fps=12, scale=6, repeat=R)   # R loops → 6–15 s total
+   tall = [compose_vertical(crop_master(f, "9x16"), TEXT) for f in frames]  # 1080×1920 + text
+   save_mp4(tall, FINAL / "post.mp4", fps=12, scale=6, repeat=R)
+   save_mp4([crop_master(f, "9x16") for f in frames], FINAL / "post_notext.mp4", fps=12, scale=6, repeat=R)
    save_png(tall[0], FINAL / "cover.png")                      # frame 0 = cover + hook
    ```
-   Carousel: one 180×320 canvas per slide → `compose_vertical(slide, text_i)` →
+   Lyric-edit clip (music, several scenes, lyrics): do not hand-roll it; build a
+   `studio.sequence.Sequence(scenes, preset="lyric-edit")` and call `render(seq, out_16x9, out_9x16,
+   beat_times=…)`. `beat_grid(bpm)` gives beat times when the user supplies a BPM. Output is silent
+   unless the user gives an original audio file (`audio=`). Never a copyrighted song.
+   Any non-square 16:9 master: `derive_vertical` instead of `crop_master('9x16')`.
+   Carousel: one 180×320 canvas per slide (cut from the master with `crop_master(f, "9x16")`) → `compose_vertical(slide, text_i)` →
    `slide_01.png…slide_0N.png` (+ `slide_01_notext.png`…); slide 1 hook, slide 2 must stand alone,
    punchline last. Still: `post.png` + `post_notext.png`.
 5. **Safe-zone preview**: draw `SAFE_BOX` as a 1-px outline on a copy of frame 0
