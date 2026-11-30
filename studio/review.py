@@ -1,0 +1,621 @@
+"""Measurable self-review of pixel art (craft guide section 6).
+
+``review(canvas_or_frames, kind)`` runs the code-checkable items of the
+checklist on the **1x** art and returns a :class:`Report` of
+pass / warn / fail checks with numbers. ``review_sheet`` saves one PNG with
+the art at 1x, upscaled, at phone-thumbnail size and its palette strip, for
+a human (or Claude, by reading the PNG) to look at.
+
+All thresholds below are **uncalibrated engineering guesses** (craft guide
+tags them [eng]); calibrate them on 5-10 approved pieces and adjust. Checks
+that are heuristics (banding, pillow shading, auto-detected focal point)
+only ever warn, never fail.
+
+kinds:
+    ``'sprite'``  transparent background, <=16 colours, outline matters.
+    ``'scene'``   opaque landscape / background, <=32 colours.
+    ``'post'``    a 9:16 TikTok frame (180x320 at 1x): scene + safe zone.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from .animate import loop_seam_score
+from .canvas import TRANSPARENT, Canvas
+from .convert import (_N4, _lightness_lut, _shift, components, dither_mask,
+                      elbow_mask, orphan_mask)
+from .palette import srgb_to_oklab
+
+# --- thresholds: UNCALIBRATED guesses, see module docstring ----------------
+#: colour count (pass <= first, warn <= second, fail above)
+COLOR_LIMITS = {"sprite": (8, 16), "scene": (16, 32), "post": (24, 32)}
+ORPHAN_PASS, ORPHAN_WARN = 0.005, 0.02      #: orphan px / opaque px
+SPECK_WARN = 0.03                           #: px in 1-2 px components / opaque px
+ELBOW_PASS, ELBOW_WARN = 0.002, 0.01        #: elbow px / opaque px (scene)
+SPRITE_ELBOW_WARN = 2                       #: elbows on a sprite before it fails
+CONTRAST_PASS, CONTRAST_WARN = 3.0, 2.0     #: WCAG ratio, silhouette vs background
+SPRITE_BG = "#8a8a8a"                       #: assumed background behind a sprite
+SPREAD_PASS, SPREAD_WARN = 0.45, 0.30       #: OKLab L, 95th - 5th percentile
+VALUE_LEVELS_MIN = 3                        #: of 5 L bins, each holding >= 3% px
+THUMB_DIV = 4                               #: sprites/scenes: 1/4 size
+THUMB_POST_W = 45                           #: posts: fixed 45 px wide (180x320 -> 45x80)
+THUMB_STD_PASS, THUMB_STD_WARN = 0.10, 0.06  #: std of thumbnail L (no focal given)
+FOCAL_DL_PASS, FOCAL_DL_WARN = 0.15, 0.08    #: focal vs surroundings L in thumbnail
+SAFE_ZONE = (10 / 180, 18 / 320, 156 / 180, 240 / 320)  #: x0, y0, x1, y1 fractions
+BAND_MAX_RUN = 3                            #: runs this short can form bands
+BAND_ROWS = 3                               #: consecutive parallel steps = a band
+BAND_WARN = 4                               #: band hotspots before warning
+SEAM_PASS, SEAM_WARN = 0.25, 1.0            #: animate.loop_seam_score
+FLICKER_FRAMES = 6                          #: A,B,A,B,A,B toggling = flicker
+FLICKER_WARN = 0.001                        #: flickering px / px (0 passes)
+FRAME_SAMPLE = 12                           #: frames checked for per-frame stats
+
+PASS, WARN, FAIL, SKIP = "pass", "warn", "fail", "skip"
+
+
+@dataclass
+class Check:
+    name: str
+    status: str
+    value: float | int | None = None
+    limit: str = ""
+    note: str = ""
+
+    def line(self) -> str:
+        v = "" if self.value is None else (f"{self.value:.3g}" if isinstance(self.value, float)
+                                           else str(self.value))
+        lim = f" ({self.limit})" if self.limit else ""
+        note = f" - {self.note}" if self.note else ""
+        return f"[{self.status.upper():4}] {self.name}: {v}{lim}{note}"
+
+
+@dataclass
+class Report:
+    kind: str
+    size: tuple[int, int]
+    frames: int = 1
+    checks: list[Check] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        """True when no check failed (warnings are allowed)."""
+        return all(c.status != FAIL for c in self.checks)
+
+    def __getitem__(self, name: str) -> Check:
+        for c in self.checks:
+            if c.name == name:
+                return c
+        raise KeyError(name)
+
+    def __contains__(self, name: str) -> bool:
+        return any(c.name == name for c in self.checks)
+
+    def status(self, name: str) -> str:
+        return self[name].status
+
+    @property
+    def warnings(self) -> list[Check]:
+        return [c for c in self.checks if c.status == WARN]
+
+    @property
+    def failures(self) -> list[Check]:
+        return [c for c in self.checks if c.status == FAIL]
+
+    def summary(self) -> str:
+        n = {s: sum(c.status == s for c in self.checks) for s in (PASS, WARN, FAIL)}
+        head = (f"review {self.kind} {self.size[0]}x{self.size[1]}"
+                f"{f' x{self.frames} frames' if self.frames > 1 else ''}: "
+                f"{'OK' if self.ok else 'NOT OK'} ({n[PASS]} pass, {n[WARN]} warn, {n[FAIL]} fail)")
+        return "\n".join([head] + ["  " + c.line() for c in self.checks]
+                         + ["  (thresholds are uncalibrated guesses)"])
+
+    def __str__(self):
+        return self.summary()
+
+
+# ==========================================================================
+# helpers
+# ==========================================================================
+def _grade(v, pass_, warn, higher_is_better=False):
+    if higher_is_better:
+        return PASS if v >= pass_ else WARN if v >= warn else FAIL
+    return PASS if v <= pass_ else WARN if v <= warn else FAIL
+
+
+def _rel_lum(rgb) -> np.ndarray:
+    c = np.asarray(rgb, dtype=np.float64)[..., :3] / 255.0
+    lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return lin @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def wcag_contrast(rgb_a, rgb_b) -> np.ndarray:
+    """WCAG 2 contrast ratio (1..21) between sRGB colours (broadcasting)."""
+    la, lb = _rel_lum(rgb_a), _rel_lum(rgb_b)
+    hi, lo = np.maximum(la, lb), np.minimum(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _hex_rgb(h: str) -> np.ndarray:
+    h = h.lstrip("#")
+    return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], dtype=np.float64)
+
+
+def _L_image(c: Canvas, bg=None) -> np.ndarray:
+    """OKLab L per pixel; transparent pixels take ``bg`` (default: NaN)."""
+    lut = np.full(256, np.nan)
+    lut[:len(c.palette)] = c.palette.lab[:, 0]
+    if bg is not None:
+        lut[TRANSPARENT] = float(srgb_to_oklab(_hex_rgb(bg))[0])
+    return lut[c.data]
+
+
+def _rgb_over(c: Canvas, bg: str) -> np.ndarray:
+    a = c.to_rgba().astype(np.float64)
+    al = a[..., 3:] / 255.0
+    return a[..., :3] * al + _hex_rgb(bg) * (1 - al)
+
+
+def thumbnail(c: Canvas, div: int = THUMB_DIV, bg: str = SPRITE_BG,
+              width: int | None = None) -> np.ndarray:
+    """Box-downscaled RGB uint8 image, ``1/div`` of the size or ``width``
+    px wide: how the art reads as a tiny phone-grid thumbnail."""
+    rgb = np.clip(_rgb_over(c, bg), 0, 255).astype(np.uint8)
+    if width:
+        tw, th = int(width), max(1, round(c.h * width / c.w))
+    else:
+        tw, th = max(1, round(c.w / div)), max(1, round(c.h / div))
+    return np.asarray(Image.fromarray(rgb).resize((tw, th), Image.BOX))
+
+
+def _auto_focal(L: np.ndarray):
+    """Tile with the highest lightness std on a 4x5 grid = likely focal."""
+    h, w = L.shape
+    gx, gy = 4, 5
+    best, box = -1.0, (0, 0, w, h)
+    for j in range(gy):
+        for i in range(gx):
+            x0, x1 = i * w // gx, (i + 1) * w // gx
+            y0, y1 = j * h // gy, (j + 1) * h // gy
+            t = L[y0:y1, x0:x1]
+            t = t[~np.isnan(t)]
+            if t.size and t.std() > best:
+                best, box = float(t.std()), (x0, y0, x1 - x0, y1 - y0)
+    return box
+
+
+def _ring(box, w, h, grow=0.5):
+    x, y, bw, bh = box
+    gx, gy = max(1, int(bw * grow)), max(1, int(bh * grow))
+    outer = np.zeros((h, w), bool)
+    outer[max(0, y - gy):min(h, y + bh + gy), max(0, x - gx):min(w, x + bw + gx)] = True
+    inner = np.zeros((h, w), bool)
+    inner[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)] = True
+    return inner, outer & ~inner
+
+
+def _bands(data: np.ndarray, Lut: np.ndarray) -> list[tuple[int, int]]:
+    """Banding hotspots along rows: thin runs of a colour whose lightness
+    lies between its left and right neighbours (a ramp step), repeating on
+    >= BAND_ROWS consecutive rows with the same constant offset (parallel
+    staircases). Returns ``(x, y)`` of each hotspot's first run."""
+    rows = []
+    for y in range(data.shape[0]):
+        r = data[y]
+        cut = np.flatnonzero(r[1:] != r[:-1]) + 1
+        st = np.concatenate(([0], cut))
+        en = np.concatenate((cut, [len(r)]))
+        runs = {}
+        for i in range(1, len(st) - 1):
+            n = en[i] - st[i]
+            a, b, c = r[st[i - 1]], r[st[i]], r[st[i + 1]]
+            if n > BAND_MAX_RUN or TRANSPARENT in (a, b, c):
+                continue
+            La, Lb, Lc = Lut[a], Lut[b], Lut[c]
+            if min(La, Lc) < Lb < max(La, Lc):
+                runs[(int(st[i]), int(n), int(a), int(b), int(c))] = True
+        rows.append(runs)
+    hot, used = [], set()
+    for y, runs in enumerate(rows):
+        for key in runs:
+            if (y, key) in used:
+                continue
+            x, n, a, b, c = key
+            for s in (-2, -1, 1, 2):
+                k, yy, xx = 1, y, x
+                while yy + 1 < len(rows) and (xx + s, n, a, b, c) in rows[yy + 1]:
+                    yy, xx, k = yy + 1, xx + s, k + 1
+                if k >= BAND_ROWS:
+                    hot.append((x, y))
+                    xx = x
+                    for j in range(k):
+                        used.add((y + j, (xx, n, a, b, c)))
+                        xx += s
+                    break
+    return hot
+
+
+def _pillow(c: Canvas) -> tuple[int, str]:
+    """Concentric shade rings that follow the silhouette (sprites)."""
+    solid = c.data != TRANSPARENT
+    if solid.sum() < 30:
+        return 0, "too small"
+    dist = np.zeros(c.data.shape, int)
+    cur = solid.copy()
+    k = 0
+    while cur.any():
+        k += 1
+        er = cur.copy()
+        for dy, dx in _N4:
+            er &= _shift(cur, dy, dx, False)
+        dist[cur & ~er] = k
+        cur = er
+    ring1 = c.data[dist == 1]
+    vals, cnt = np.unique(ring1, return_counts=True)
+    outline_col = int(vals[np.argmax(cnt)]) if cnt.size else -1
+    Lut = _lightness_lut(c.palette)
+    ys, xs = np.nonzero(solid)
+    cy, cx = ys.mean(), xs.mean()
+    rings = []
+    for col in np.unique(c.data[solid]):
+        if col == outline_col:
+            continue
+        m = c.data == col
+        if m.sum() < 8:
+            continue
+        d = dist[m]
+        if d.max() >= dist.max():          # touches the core: a fill, not a ring
+            continue
+        yy, xx = np.nonzero(m)
+        ang = np.arctan2(yy - cy, xx - cx)
+        sectors = np.unique(((ang + np.pi) / (2 * np.pi) * 8).astype(int) % 8).size
+        if sectors >= 7 and d.std() <= 1.0:
+            rings.append((float(d.mean()), float(Lut[col])))
+    rings.sort()
+    # pillow = at least one ring, and rings get lighter toward the centre
+    if rings and all(rings[i][1] <= rings[i + 1][1] for i in range(len(rings) - 1)):
+        return len(rings), "shade rings follow the outline (light from the centre)"
+    return 0, ""
+
+
+def flicker_mask(frames) -> np.ndarray:
+    """Pixels that toggle A,B,A,B... for >= FLICKER_FRAMES frames (wrap included)."""
+    st = np.stack([f.data for f in frames])
+    st = np.concatenate([st, st[:FLICKER_FRAMES]])          # loop wrap
+    tog = (st[:-2] != st[1:-1]) & (st[:-2] == st[2:])
+    run = np.zeros(st.shape[1:], int)
+    best = np.zeros(st.shape[1:], int)
+    for t in tog:
+        run = np.where(t, run + 1, 0)
+        best = np.maximum(best, run)
+    return best >= FLICKER_FRAMES - 2
+
+
+# ==========================================================================
+# review
+# ==========================================================================
+def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
+           text=None, mask=None, bg: str | None = None, max_colors: int | None = None) -> Report:
+    """Run the self-review checklist on a Canvas or a list of frames.
+
+    Args:
+        canvas_or_frames: a :class:`Canvas` or a list of them (a loop).
+        kind: ``'scene'``, ``'sprite'`` or ``'post'``.
+        palette: reference :class:`Palette` (e.g. the house palette): every
+            opaque pixel must use one of its colours.
+        focal: ``(x, y, w, h)`` of the focal subject at 1x; if omitted the
+            highest-contrast tile is used (and its checks only warn).
+        text: list of ``(x, y, w, h)`` caption/text boxes (safe-zone check).
+        mask: bool ``(h, w)`` array of intended texture/FX pixels (stars,
+            sparkles, rain) excluded from orphan and flicker checks.
+        bg: background colour assumed behind transparent pixels.
+        max_colors: override the colour-count fail limit.
+    Returns:
+        :class:`Report`.
+    """
+    if kind not in COLOR_LIMITS:
+        raise ValueError(f"kind must be one of {sorted(COLOR_LIMITS)}, not {kind!r}")
+    frames = list(canvas_or_frames) if isinstance(canvas_or_frames, (list, tuple)) else [canvas_or_frames]
+    if not frames:
+        raise ValueError("nothing to review")
+    c0 = frames[0]
+    h, w = c0.data.shape
+    rep = Report(kind, (w, h), len(frames))
+    add = rep.checks.append
+    bg = bg or SPRITE_BG
+    ex = np.zeros((h, w), bool) if mask is None else np.asarray(mask, bool)
+    idx = np.unique(np.linspace(0, len(frames) - 1, min(FRAME_SAMPLE, len(frames))).round().astype(int))
+    sample = [frames[i] for i in idx]
+    Lut = _lightness_lut(c0.palette)
+
+    # 1 colour count (union over sampled frames, by RGB)
+    cols = set()
+    for f in sample:
+        used = np.unique(f.data[f.data != TRANSPARENT])
+        cols |= {f.palette.colors[i] for i in used}
+    pa, wa = COLOR_LIMITS[kind]
+    if max_colors is not None:
+        wa = max_colors
+        pa = min(pa, wa)
+    add(Check("colors", _grade(len(cols), pa, wa), len(cols), f"pass<={pa}, fail>{wa}"))
+
+    # 2 palette conformity
+    if palette is not None:
+        ref = set(palette.colors)
+        frac = []
+        for f in sample:
+            op = f.data[f.data != TRANSPARENT]
+            inpal = np.array([f.palette.colors[i] in ref for i in range(len(f.palette))] + [True])
+            lut = np.zeros(256, bool)
+            lut[:len(f.palette)] = inpal[:-1]
+            frac.append(lut[op].mean() if op.size else 1.0)
+        v = float(min(frac))
+        off = sorted(cols - ref)
+        add(Check("palette", PASS if v >= 1.0 else FAIL, v, f"in '{palette.name}' = 100%",
+                  f"off-palette: {', '.join(off[:6])}" if off else ""))
+    else:
+        add(Check("palette", PASS, 1.0, "", f"indexed to '{c0.palette.name}' (no reference given)"))
+
+    # 3 orphans / 4 specks (worst sampled frame; dither checkers and mask excluded)
+    worst_o, worst_s, n_op = 0.0, 0.0, 1
+    edge_orph = 0
+    for f in sample:
+        op = f.data != TRANSPARENT
+        n_op = max(1, int(op.sum()))
+        keep = ~dither_mask(f.data) & ~ex
+        o = orphan_mask(f.data) & keep
+        _, sz = components(f.data)
+        s = (sz <= 2) & op & keep
+        worst_o = max(worst_o, o.sum() / n_op)
+        worst_s = max(worst_s, s.sum() / n_op)
+        if kind == "sprite":
+            rim = op.copy()
+            for dy, dx in _N4:
+                rim &= _shift(op, dy, dx, False)
+            edge_orph = max(edge_orph, int((o & op & ~rim).sum()))
+    st = _grade(worst_o, ORPHAN_PASS, ORPHAN_WARN)
+    note = ""
+    if kind == "sprite" and edge_orph:
+        st = FAIL if st == FAIL else WARN
+        note = f"{edge_orph} on the silhouette edge"
+    add(Check("orphans", st, round(worst_o, 4), f"pass<{ORPHAN_PASS:.1%} of opaque px", note))
+    add(Check("specks", PASS if worst_s <= SPECK_WARN else WARN, round(worst_s, 4),
+              f"1-2px components, warn>{SPECK_WARN:.0%}"))
+
+    # 5 L-corners on 1-px dark lines
+    el = int(elbow_mask(c0.data, Lut).sum())
+    if kind == "sprite":
+        add(Check("elbows", PASS if el == 0 else WARN if el <= SPRITE_ELBOW_WARN else FAIL, el,
+                  f"0 on sprite lines, fail>{SPRITE_ELBOW_WARN}"))
+    else:
+        add(Check("elbows", _grade(el / n_op, ELBOW_PASS, ELBOW_WARN), el,
+                  f"pass<={ELBOW_PASS:.1%} of px"))
+
+    # 6 silhouette contrast
+    Lb = _L_image(c0, bg)
+    auto = focal is None
+    if kind == "sprite":
+        op = c0.data != TRANSPARENT
+        inner = op.copy()
+        for dy, dx in _N4:
+            inner &= _shift(op, dy, dx, False)
+        edge = op & ~inner
+        if edge.any():
+            rgb = c0.palette.rgb[c0.data[edge]]
+            cr = float(np.median(wcag_contrast(rgb, _hex_rgb(bg))))
+            add(Check("silhouette", _grade(cr, CONTRAST_PASS, CONTRAST_WARN, True), round(cr, 2),
+                      f"WCAG vs {bg}, pass>={CONTRAST_PASS}"))
+        else:
+            add(Check("silhouette", FAIL, 0.0, "", "no opaque pixels"))
+        fbox = _bbox(op) if op.any() else (0, 0, w, h)
+    else:
+        fbox = _auto_focal(Lb) if auto else tuple(int(v) for v in focal)
+        inner, ring = _ring(fbox, w, h)
+        rgb = _rgb_over(c0, bg)
+        if inner.any() and ring.any():
+            # subject = the focal pixels that stand out most from the
+            # surroundings' median lightness (top 40%)
+            Lr = np.nanmedian(Lb[ring])
+            dev = np.abs(Lb[inner] - Lr)
+            subj = rgb[inner][dev >= np.quantile(dev, 0.6)]
+            cr = float(wcag_contrast(np.median(subj, 0), np.median(rgb[ring], 0)))
+            st = _grade(cr, CONTRAST_PASS, CONTRAST_WARN, True)
+            if auto and st == FAIL:
+                st = WARN
+            add(Check("silhouette", st, round(cr, 2), f"focal vs surroundings, pass>={CONTRAST_PASS}",
+                      f"{'auto ' if auto else ''}focal {fbox}"))
+        else:
+            add(Check("silhouette", SKIP, None, "", "focal box empty"))
+
+    # 7 value structure
+    Lv = Lb[~np.isnan(Lb)] if kind != "sprite" else _L_image(c0)[c0.data != TRANSPARENT]
+    if Lv.size:
+        spread = float(np.percentile(Lv, 95) - np.percentile(Lv, 5))
+        hist = np.histogram(np.clip(Lv, 0, 0.999), bins=5, range=(0, 1))[0] / Lv.size
+        levels = int((hist >= 0.03).sum())
+        st = _grade(spread, SPREAD_PASS, SPREAD_WARN, True)
+        if st == PASS and levels < VALUE_LEVELS_MIN:
+            st = WARN
+        add(Check("values", st, round(spread, 3), f"L p95-p5, pass>={SPREAD_PASS}",
+                  f"{levels}/5 value levels used"))
+
+    # 8 thumbnail legibility (45x80 for a 180x320 post)
+    tw = THUMB_POST_W if kind == "post" and c0.w > THUMB_POST_W else None
+    th = thumbnail(c0, THUMB_DIV, bg, tw)
+    tL = srgb_to_oklab(th)[..., 0]
+    if kind == "sprite" or auto:
+        v = float(tL.std())
+        add(Check("thumbnail", _grade(v, THUMB_STD_PASS, THUMB_STD_WARN, True), round(v, 3),
+                  f"std L at {th.shape[1]}x{th.shape[0]}, pass>={THUMB_STD_PASS}"))
+    else:
+        sc = th.shape[1] / w
+        tb = tuple(int(round(v * sc)) for v in fbox)
+        tb = (tb[0], tb[1], max(1, tb[2]), max(1, tb[3]))
+        inner, ring = _ring(tb, tL.shape[1], tL.shape[0])
+        v = float(abs(tL[inner].mean() - tL[ring].mean())) if inner.any() and ring.any() else 0.0
+        add(Check("thumbnail", _grade(v, FOCAL_DL_PASS, FOCAL_DL_WARN, True), round(v, 3),
+                  f"focal vs ring dL at {th.shape[1]}x{th.shape[0]}, pass>{FOCAL_DL_PASS}"))
+
+    # 9 safe zone
+    if kind == "sprite":
+        add(Check("safe_zone", SKIP, None, "", "sprites have no UI overlay"))
+    else:
+        zx0, zy0, zx1, zy1 = (SAFE_ZONE[0] * w, SAFE_ZONE[1] * h, SAFE_ZONE[2] * w, SAFE_ZONE[3] * h)
+        boxes = [("text", tuple(b)) for b in (text or [])]
+        if not auto or kind == "post":
+            boxes.append(("focal" + (" (auto)" if auto else ""), fbox))
+        if not boxes:
+            add(Check("safe_zone", SKIP, None, "", "no text/focal boxes given"))
+        else:
+            bad = [n for n, (x, y, bw, bh) in boxes
+                   if x < zx0 or y < zy0 or x + bw > zx1 or y + bh > zy1]
+            hard = [b for b in bad if b == "text" or b == "focal"]
+            st = PASS if not bad else (FAIL if hard else WARN)
+            add(Check("safe_zone", st, len(bad), f"inside x{zx0:.0f}-{zx1:.0f} y{zy0:.0f}-{zy1:.0f}",
+                      f"outside: {', '.join(bad)}" if bad else f"{len(boxes)} box(es) inside"))
+
+    # 10 banding (rows + columns), 11 pillow shading
+    hot = _bands(c0.data, Lut) + [(x, y) for y, x in _bands(c0.data.T, Lut)]
+    add(Check("banding", PASS if len(hot) <= BAND_WARN else WARN, len(hot),
+              f"hotspots, warn>{BAND_WARN}", f"e.g. at {hot[:3]}" if hot else ""))
+    if kind == "sprite":
+        n, why = _pillow(c0)
+        add(Check("pillow", WARN if n else PASS, n, "concentric shade rings", why))
+    else:
+        add(Check("pillow", SKIP, None, "", "sprites only"))
+
+    # 12 loop seam, 13 flicker
+    if len(frames) >= 3:
+        s = loop_seam_score(frames)
+        add(Check("loop_seam", _grade(s, SEAM_PASS, SEAM_WARN), round(s, 3),
+                  f"pass<={SEAM_PASS}, fail>{SEAM_WARN}"))
+        fl = int((flicker_mask(frames) & ~ex).sum())
+        frac = fl / (w * h)
+        add(Check("flicker", PASS if fl == 0 else WARN if frac <= FLICKER_WARN else FAIL, fl,
+                  f"px toggling for >={FLICKER_FRAMES} frames"))
+    else:
+        add(Check("loop_seam", SKIP, None, "", "single image"))
+        add(Check("flicker", SKIP, None, "", "single image"))
+    return rep
+
+
+def _bbox(m: np.ndarray):
+    ys, xs = np.nonzero(m)
+    return int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+
+
+# ==========================================================================
+# review sheet
+# ==========================================================================
+_SHEET_BG = (40, 40, 46)
+_INK = (235, 235, 235)
+
+
+def _checker(w, h, s=4):
+    yy, xx = np.indices((h, w))
+    v = np.where(((yy // s + xx // s) & 1) == 0, 200, 160).astype(np.uint8)
+    return np.dstack([v, v, v])
+
+
+def _art(c, scale) -> Image.Image:
+    a = c.to_rgba()
+    if scale > 1:
+        a = np.repeat(np.repeat(a, scale, 0), scale, 1)
+    base = Image.fromarray(_checker(a.shape[1], a.shape[0], max(2, scale * 2)))
+    base.paste(Image.fromarray(a, "RGBA"), (0, 0), Image.fromarray(a, "RGBA"))
+    return base
+
+
+def _font(size=14):
+    try:
+        return ImageFont.load_default(size)
+    except TypeError:                              # old Pillow
+        return ImageFont.load_default()
+
+
+def review_sheet(canvas: Canvas, path, *, report: Report | None = None, compare=None,
+                 compare_label: str = "compare", source=None, height: int = 640) -> Path:
+    """Save one PNG for visual review, panels side by side:
+
+    source (if given) | 1x | upscaled | ``compare`` upscaled (e.g. the naive
+    conversion) | phone thumbnail at 1:1 and enlarged | palette strip with
+    usage, plus the report summary underneath.
+
+    Args:
+        canvas: the art at 1x.
+        report: a :class:`Report` to print (computed if omitted).
+        compare: another Canvas (same size preferred) or PIL image.
+        source: the original image (PIL/path), shown scaled to ``height``.
+        height: target panel height in px (art uses the largest integer
+            scale that fits).
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    kind = "sprite" if (canvas.data == TRANSPARENT).any() else "scene"
+    report = report or review(canvas, kind)
+    s = max(1, height // canvas.h)
+    font = _font(14)
+    panels: list[tuple[str, Image.Image]] = []
+    if source is not None:
+        src = Image.open(source) if isinstance(source, (str, Path)) else source
+        src = src.convert("RGBA")
+        sw = max(1, round(src.width * (canvas.h * s) / src.height))
+        bgp = Image.fromarray(_checker(sw, canvas.h * s, 8))
+        im = src.resize((sw, canvas.h * s), Image.LANCZOS)
+        bgp.paste(im, (0, 0), im)
+        panels.append(("source", bgp))
+    panels.append(("1x", _art(canvas, 1)))
+    panels.append((f"x{s} ours", _art(canvas, s)))
+    if compare is not None:
+        if isinstance(compare, Canvas):
+            cs = max(1, (canvas.h * s) // compare.h)
+            panels.append((f"{compare_label}", _art(compare, cs)))
+        else:
+            im = compare.convert("RGBA")
+            panels.append((compare_label, im.resize((round(im.width * canvas.h * s / im.height),
+                                                     canvas.h * s), Image.NEAREST)))
+    th = thumbnail(canvas, width=THUMB_POST_W if report.kind == "post" and canvas.w > THUMB_POST_W else None)
+    t1 = Image.fromarray(th)
+    tk = max(1, (canvas.h * s // 2) // max(1, th.shape[0]))
+    tbig = t1.resize((th.shape[1] * tk, th.shape[0] * tk), Image.NEAREST)
+    tp = Image.new("RGB", (max(tbig.width, t1.width), t1.height + 8 + tbig.height), _SHEET_BG)
+    tp.paste(t1, (0, 0))
+    tp.paste(tbig, (0, t1.height + 8))
+    panels.append((f"thumb {th.shape[1]}x{th.shape[0]}", tp))
+    # palette strip with usage
+    op = canvas.data[canvas.data != TRANSPARENT]
+    used, cnt = np.unique(op, return_counts=True)
+    order = np.argsort(canvas.palette.lab[used, 0], kind="stable")
+    sw_h = max(8, min(28, (canvas.h * s) // max(1, len(used))))
+    strip = Image.new("RGB", (150, max(sw_h * len(used), 10)), _SHEET_BG)
+    d = ImageDraw.Draw(strip)
+    for j, k in enumerate(order):
+        i = int(used[k])
+        d.rectangle((0, j * sw_h, 40, (j + 1) * sw_h - 2), fill=tuple(int(v) for v in canvas.palette.rgb[i]))
+        d.text((46, j * sw_h + max(0, sw_h // 2 - 8)),
+               f"{canvas.palette.colors[i]} {cnt[k] / max(1, op.size):.0%}", fill=_INK, font=_font(11))
+    panels.append((f"palette {len(used)}", strip))
+
+    pad, label_h = 16, 22
+    lines = report.summary().splitlines()
+    text_h = 16 * len(lines) + pad
+    W = pad + sum(p.width + pad for _, p in panels)
+    H = pad + label_h + max(p.height for _, p in panels) + pad + text_h
+    W = max(W, 620)
+    sheet = Image.new("RGB", (W, H), _SHEET_BG)
+    d = ImageDraw.Draw(sheet)
+    x = pad
+    for label, p in panels:
+        d.text((x, pad), label, fill=_INK, font=font)
+        sheet.paste(p.convert("RGB"), (x, pad + label_h))
+        x += p.width + pad
+    y = pad + label_h + max(p.height for _, p in panels) + pad
+    colors = {PASS: (140, 220, 140), WARN: (240, 200, 90), FAIL: (240, 110, 100), SKIP: (150, 150, 150)}
+    for i, ln in enumerate(lines):
+        st = next((k for k in colors if f"[{k.upper():4}]" in ln), None)
+        d.text((pad, y + 16 * i), ln, fill=colors.get(st, _INK), font=_font(13))
+    sheet.save(path)
+    return path

@@ -1,0 +1,194 @@
+import numpy as np
+import pytest
+from PIL import Image
+
+from studio.animate import render_loop, saw
+from studio.canvas import Canvas
+from studio.palette import Palette, ramp
+from studio.review import (FAIL, PASS, SKIP, WARN, Report, flicker_mask, review,
+                           review_sheet, thumbnail, wcag_contrast)
+
+
+def clean_scene(pal, w=60, h=80):
+    c = Canvas(w, h, pal, fill="sky_2")
+    c.rect(0, 50, w, h - 50, "grass_2")
+    c.rect(20, 34, 20, 16, "cream")
+    c.polygon([(18, 34), (30, 24), (42, 34)], "red")
+    c.rect(26, 42, 5, 8, "wood_1")
+    return c
+
+
+def sprite(pal, outline=True):
+    c = Canvas(24, 24, pal)
+    c.circle(12, 12, 8, "red", fill=True)
+    c.circle(10, 9, 3, "orange", fill=True)
+    if outline:
+        c.outline("ink")
+    return c
+
+
+def test_clean_scene_passes(pal):
+    r = review(clean_scene(pal), "scene")
+    assert isinstance(r, Report) and r.ok
+    for name in ("colors", "palette", "orphans", "specks", "elbows"):
+        assert r.status(name) == PASS, r.summary()
+    assert r["orphans"].value == 0
+    assert r.status("loop_seam") == SKIP and r.status("pillow") == SKIP
+    s = r.summary()
+    assert "uncalibrated" in s and "orphans" in s and s.startswith("review scene 60x80")
+
+
+def test_noise_fails_orphans(pal):
+    c = clean_scene(pal)
+    c.noise_fill((0, 0, 60, 50), ["sky_1", "sky_2", "sky_3", "haze"], seed=3)
+    r = review(c, "scene")
+    assert r.status("orphans") == FAIL and not r.ok
+    # the same noise marked as intended texture is not counted
+    m = np.zeros((80, 60), bool)
+    m[:50] = True
+    assert review(c, "scene", mask=m).status("orphans") == PASS
+
+
+def test_dither_checkerboard_is_not_orphans(pal):
+    c = Canvas(40, 40, pal, fill="sky_1")
+    c.dither_gradient((0, 0, 40, 40), ["sky_1", "sky_3"], "v", matrix="bayer2")
+    assert review(c, "scene")["orphans"].value < 0.005
+    c4 = Canvas(40, 40, pal, fill="sky_1")
+    c4.dither_gradient((0, 0, 40, 40), ["sky_1", "sky_3"], "v", matrix="bayer4")
+    assert review(c4, "scene")["orphans"].value < 0.005
+
+
+def test_colour_count_limits():
+    pal = Palette("many", [f"#{i * 6:02x}{(255 - i * 6):02x}80" for i in range(40)])
+    c = Canvas(40, 4, pal)
+    c.data[:] = np.arange(40)[None, :]
+    r = review(c, "scene")
+    assert r.status("colors") == FAIL and r["colors"].value == 40
+    assert review(c, "scene", max_colors=64).status("colors") != FAIL
+    s = Canvas(40, 4, pal)
+    s.data[:, :12] = np.arange(12)[None, :]
+    assert review(s, "sprite").status("colors") == WARN      # 12 > 8
+
+
+def test_palette_conformity(pal):
+    c = clean_scene(pal)
+    assert review(c, palette=pal).status("palette") == PASS
+    other = Palette("odd", ["#123456", "#abcdef"])
+    o = Canvas(10, 10, other, fill=0)
+    o.rect(0, 0, 5, 10, 1)
+    r = review(o, palette=pal)
+    assert r.status("palette") == FAIL and "#123456" in r["palette"].note
+
+
+def test_elbows_on_sprite_lines(pal):
+    c = Canvas(16, 16, pal, fill="sky_3")
+    for x, y in [(2, 2), (3, 2), (4, 2), (4, 3), (5, 4), (6, 5), (6, 6), (7, 7), (7, 8), (8, 8), (9, 9)]:
+        c.px(x, y, "ink")
+    r = review(c, "scene")
+    assert r["elbows"].value >= 2
+    good = Canvas(16, 16, pal, fill="sky_3").line(2, 2, 12, 8, "ink")
+    assert review(good, "scene")["elbows"].value == 0
+
+
+def test_sprite_silhouette_contrast(pal):
+    assert review(sprite(pal, outline=True), "sprite").status("silhouette") == PASS
+    weak = Canvas(24, 24, pal)
+    weak.circle(12, 12, 8, "sky_1", fill=True)             # mid-blue on mid-grey
+    assert review(weak, "sprite").status("silhouette") in (WARN, FAIL)
+    assert wcag_contrast((0, 0, 0), (255, 255, 255)) == pytest.approx(21.0)
+
+
+def test_value_spread(pal):
+    flat = Canvas(40, 40, pal, fill="sky_2").rect(0, 20, 40, 20, "sky_3")
+    assert review(flat, "scene").status("values") == FAIL
+    assert review(clean_scene(pal), "scene").status("values") in (PASS, WARN)
+
+
+def test_thumbnail_and_focal(pal):
+    post = Canvas(180, 320, pal, fill="sky_2")
+    assert thumbnail(post, width=45).shape == (80, 45, 3)
+    assert thumbnail(post).shape == (80, 45, 3)
+    post.rect(70, 150, 40, 40, "ink")
+    r = review(post, "post", focal=(70, 150, 40, 40))
+    assert r.status("thumbnail") == PASS and r.status("silhouette") == PASS
+    faint = Canvas(180, 320, pal, fill="sky_2").rect(70, 150, 40, 40, "sky_3")
+    assert review(faint, "post", focal=(70, 150, 40, 40)).status("thumbnail") != PASS
+
+
+def test_safe_zone(pal):
+    post = Canvas(180, 320, pal, fill="sky_2")
+    post.rect(70, 150, 40, 40, "ink")
+    ok = review(post, "post", focal=(70, 150, 40, 40), text=[(20, 30, 100, 20)])
+    assert ok.status("safe_zone") == PASS
+    bad = review(post, "post", focal=(70, 150, 40, 40), text=[(20, 280, 100, 20)])
+    assert bad.status("safe_zone") == FAIL and not bad.ok
+    assert review(sprite(pal), "sprite").status("safe_zone") == SKIP
+
+
+def test_banding_flags_parallel_staircases(pal):
+    c = Canvas(60, 60, pal, fill="grass_1")
+    for b in range(6):              # 6 short dark|mid|light staircases with a
+        for j in range(4):          # 2-px mid-tone band that shifts in parallel
+            y, x = b * 10 + j, 10 + j + (b % 3) * 12
+            c.rect(0, y, x, 1, "grass_0")
+            c.rect(x, y, 2, 1, "grass_2")
+            c.rect(x + 2, y, 60, 1, "grass_4")
+    assert review(c, "scene").status("banding") == WARN
+    assert review(clean_scene(pal), "scene").status("banding") == PASS
+
+
+def test_pillow_shading_detected(pal):
+    rp = Palette("r", ["#1b1421"] + ramp("#c4493b", 4))
+    pillow = Canvas(32, 32, rp)
+    for r, col in ((13, 0), (12, 1), (9, 2), (6, 3), (3, 4)):   # concentric rings
+        pillow.circle(16, 16, r, col, fill=True)
+    assert review(pillow, "sprite").status("pillow") == WARN
+    lit = Canvas(32, 32, rp)
+    lit.circle(16, 16, 13, 0, fill=True).circle(16, 16, 12, 2, fill=True)
+    lit.circle(12, 12, 6, 3, fill=True).circle(11, 11, 2, 4, fill=True)
+    lit.circle(21, 21, 5, 1, fill=True)
+    assert review(lit, "sprite").status("pillow") == PASS
+
+
+def scroller(pal):
+    def frame(t):
+        c = Canvas(48, 8, pal, fill="sky_2")
+        off = int(saw(t, 2) * 48)
+        for k in range(0, 48, 8):
+            c.rect((k + off) % 48, 2, 2, 3, "ink")
+        return c
+    return render_loop(frame, 2, 12)
+
+
+def test_loop_seam_and_flicker(pal):
+    good = review(scroller(pal), "scene")
+    assert good.frames == 24 and good.status("loop_seam") == PASS
+    assert good.status("flicker") == PASS
+    slide = [Canvas(60, 8, pal, fill="sky_2").rect(i * 2, 0, 4, 8, "ink") for i in range(20)]
+    assert review(slide, "scene").status("loop_seam") == FAIL
+    blink = []
+    for i in range(12):
+        c = Canvas(20, 20, pal, fill="sky_2").rect(2, 2, 16, 16, "grass_2")
+        if i % 2:
+            c.rect(8, 8, 6, 6, "cream")
+        blink.append(c)
+    fm = flicker_mask(blink)
+    assert fm.sum() == 36
+    assert review(blink, "scene").status("flicker") == FAIL
+    assert review(blink, "scene", mask=fm).status("flicker") == PASS
+
+
+def test_bad_kind(pal):
+    with pytest.raises(ValueError):
+        review(clean_scene(pal), "poster")
+
+
+def test_review_sheet(tmp_path, pal):
+    c = clean_scene(pal)
+    other = clean_scene(pal)
+    src = Image.new("RGB", (300, 400), (120, 160, 200))
+    p = review_sheet(c, tmp_path / "s.png", compare=other, compare_label="naive", source=src)
+    im = Image.open(p)
+    assert im.width > c.w * 8 * 2 and im.height > c.h * 8
+    p2 = review_sheet(sprite(pal), tmp_path / "sprite.png", report=review(sprite(pal), "sprite"))
+    assert p2.exists()
