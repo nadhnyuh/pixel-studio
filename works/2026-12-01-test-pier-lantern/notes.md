@@ -114,3 +114,10 @@ round 2: before 10 warn → after 9 warn (lõi halo acc lớn hơn, fireflies 22
 round 3: before 9 warn → after 8 warn/0 fail (sương nước trôi x2, sao nháy period 2): motion ≥2% PASS. Thử fog density .4 và sao dày .008 → orphans FAIL 2.0% → hoàn nguyên.
 Số cuối: seam 0, 20 pass/8 warn/0 fail: orphans 1.9%, silhouette 1.17, values .302 (3/5), thumb .081, banding 15, p99 .63, colors 17, straight_band 1. depth PASS, motion PASS, mp4 1.0MB.
 Yếu thật: người vẫn đọc như khối xám nhỏ ở 1× dù có rim/khăn; silhouette 1.17 không đổi; p99 <.65; halo vẫn hơi "đốm".
+
+## v5 — scene_v5.py = v4 + parts.figure (angler 'fish' seat_h=3, h=34, facing -1, light_dir right, x190); final/ = v5, v4 trong final/v4
+round 1: before v4 (8 warn/0 fail, figure_readable chưa đo) → after (h30, màu tối): 9 warn, figure_readable WARN contrast .093 (<.12), boxy fill .85.
+round 2: before 9 warn (.093) → coat/hat sáng hơn (mat_2/4, rim acc_1): contrast .105, fill .89 (tương đương, tốt hơn 1 chỉ số).
+round 3: before contrast .105 → h34 + coat mat_3/4: contrast .142 PASS phần tương phản, còn boxy (fill .89, head/shoulder .79); 9 warn. Thử pose 'sit': contrast .205 nhưng fill .91 và mất dáng câu cá → hoàn nguyên 'fish'.
+Số cuối v5: seam 0, 20 pass/9 warn/0 fail; motion 2.6% PASS; depth PASS; values .302; thumb .082; silhouette 1.17; figure_readable WARN chỉ còn boxy.
+Yếu thật: người vẫn hơi khối (bbox gồm cần câu/chân duỗi), thumbnail/silhouette tổng không đổi, p99 .63.
