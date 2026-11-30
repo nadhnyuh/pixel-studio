@@ -33,6 +33,13 @@ from studio.ipguard import check, assert_postable
 | image → pixel | `convert(img, width, height=None, palette=None, k=16, outline=None, dither=False, seed=0, *, limit=None)` → Canvas draft (good for background masses; repaint focal subject by hand/parts). Video: `fit_palette(images, k)` once, pass as `palette=`. Baseline: `naive_convert`. ~3 s per 120×213 frame |
 | review | `review(canvas_or_frames, kind='scene'\|'sprite'\|'post', *, palette, focal, text, mask, max_colors)` → Report (`.ok`, `.summary()`, `.warnings`, `.failures`); `review_sheet(canvas, path, *, report, compare, source)` → PNG; open it with Read. Thresholds uncalibrated: warnings are hints, judge by eye |
 | cinematic checks | `review(frames, 'cinematic', focal=, text=[(x,y,w,h)], mask=)` adds (all warn-only): `target_rings` (bullseye), `straight_band` (thin edge-to-edge stripe; pass FX stripes via `mask`), `outshine` (neutral px as bright as the accent), `motion` (warn <2% or >6%), `text_clutter` (needs `text`), `orphan_fx_mask` (needs `mask`; warns if mask >12% or hides orphans) |
+| pier / boats | `pier.pier(c,x0,x1,y,post_gap=12,depth=10,deck=3,seed=,colors=)` (vertical posts), `pier.post_xs(x0,x1,post_gap)` (align lamps), `pier.rowboat(c,cx,water_y,w=22,facing=1,t=,period=2,bob=1)`, `pier.sailboat(c,cx,water_y,w=24,mast_h=22,...)` |
+| reeds | `reeds.reeds(c,x0,x1,base_y,seed=,density=.35,h=(10,22),lean=2,t=,period=3,heads=.3,only=)` wind-swayed, loops |
+| moths / fireflies | `weather.moths(c,(cx,cy),radius=14,n=8,seed=,t=,period=4)` orbit a lamp; `weather.fireflies(c,(x,y,w,h),n=10,seed=,t=,period=4)` |
+| stars / lamp (exist) | `sky.stars(c,rect,seed,density,t=,period=)` twinkle loops; `props.lamp_post(c,x,ground_y,h,arm,lit)` |
+| irregular glow | `light_pool(..., shape='irregular', seed=, irregularity=.3)` (anti bullseye); `fx.radial_irregular(w,h,cx,cy,r,falloff,squash,seed,irregularity)` |
+| lamp-only reflection | `reflection(..., lights=[(x,y)], light_radius=8)` reflects only bright px near each light (default `bright_only` .6) |
+| review FX specks | `review.fx_speck_mask(canvas)`: lone px >=0.18 L brighter than all neighbours are auto-exempt from `orphans` (non-sprite), no `mask=` needed |
 | IP | `check(text)` → `[Hit]`; `assert_postable(text)` raises `IPGuardError`; CLI `python3 -m studio.ipguard FILE` |
 
 Skeleton:

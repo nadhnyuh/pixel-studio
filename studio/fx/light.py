@@ -98,6 +98,24 @@ def radial(w: int, h: int, cx: float, cy: float, radius: float,
     return _curve(1 - d / max(radius, 1e-6), falloff)
 
 
+def radial_irregular(w: int, h: int, cx: float, cy: float, radius: float,
+                     falloff="smooth", squash: float = 1.0, seed: int = 0,
+                     irregularity: float = 0.3) -> np.ndarray:
+    """Like :func:`radial`, but the radius varies with the angle (2-5 random
+    harmonics, +-``irregularity`` of the radius) and a little with distance,
+    so the pool is a blob, not a bullseye disc."""
+    yy, xx = _grid(h, w)
+    dx, dy = xx - cx, (yy - cy) / max(squash, 1e-3)
+    ang = np.arctan2(dy, dx)
+    g = np.random.default_rng(seed)
+    mod = np.zeros_like(ang)
+    for k in (2, 3, 4, 5):
+        mod += g.uniform(0.3, 1.0) / k * np.sin(k * ang + g.uniform(0, 2 * math.pi))
+    mod = mod / max(np.abs(mod).max(), 1e-6)
+    d = np.sqrt(dx ** 2 + dy ** 2) / (radius * (1 + irregularity * mod))
+    return _curve(1 - d, falloff)
+
+
 def flicker(t, period: float, pattern=(0, 1, 0, -1, 0, 0, 1, 0)) -> int:
     """Integer offset (e.g. radius +-px) stepping through ``pattern`` once
     per ``period`` seconds - an irregular candle/lamp flicker that still
@@ -110,7 +128,8 @@ def flicker(t, period: float, pattern=(0, 1, 0, -1, 0, 0, 1, 0)) -> int:
 def light_pool(canvas, cx: float, cy: float, radius: float, ramp_map,
                falloff="smooth", steps: int | None = None, *, squash: float = 1.0,
                strength: float = 1.0, dither="bayer4", soft: float = 0.5,
-               mask=None, protect=()):
+               mask=None, protect=(), shape: str = "round", seed: int = 0,
+               irregularity: float = 0.3):
     """Pool of light around ``(cx, cy)``.
 
     Args:
@@ -121,8 +140,15 @@ def light_pool(canvas, cx: float, cy: float, radius: float, ramp_map,
         steps: number of bands (default: all ramp levels).
         squash: vertical radius factor (0.3-0.5 = light on a floor/street).
         strength: scales the field (1 = full ramp at the centre).
+        shape: ``'round'`` (default) or ``'irregular'``: radius wobbles with
+            the angle (seeded) so the pool is not a target/bullseye disc.
+        irregularity: +-share of the radius for ``shape='irregular'``.
     """
-    f = radial(canvas.w, canvas.h, cx, cy, radius, falloff, squash) * strength
+    if shape == "irregular":
+        f = radial_irregular(canvas.w, canvas.h, cx, cy, radius, falloff, squash,
+                             seed, irregularity) * strength
+    else:
+        f = radial(canvas.w, canvas.h, cx, cy, radius, falloff, squash) * strength
     return apply_field(canvas, f, ramp_map, steps, dither=dither, soft=soft,
                        mask=mask, protect=protect)
 

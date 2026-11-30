@@ -432,6 +432,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         n_op = max(1, int(op.sum()))
         keep = ~dither_mask(f.data) & ~ex
         o = orphan_mask(f.data) & keep
+        if kind != "sprite":                       # auto-exempt stars/motes/moths
+            o &= ~fx_speck_mask(f)
         _, sz = components(f.data)
         s = (sz <= 2) & op & keep
         worst_o = max(worst_o, o.sum() / n_op)
@@ -698,6 +700,27 @@ def cinematic_stats(canvas_or_frames, bg: str | None = None, focal=None) -> dict
         st["motion"] = round(float(per.mean()), 4)
         st["pulse"] = round(float(per.max() / per.mean()) if per.mean() > 0 else 0.0, 3)
     return st
+
+
+def fx_speck_mask(canvas, min_dl: float = 0.18) -> np.ndarray:
+    """Bright 1px specks on a darker surround (stars, fireflies, moths,
+    sparkles): lone opaque pixels at least ``min_dl`` OKLab L brighter than
+    every one of their 8 neighbours. Review exempts them from the orphan
+    check so FX need no manual ``mask=``."""
+    d = canvas.data
+    h, w = d.shape
+    Lt = np.concatenate([canvas.palette.lab[:, 0], [0.0]])
+    L = Lt[np.minimum(d, len(Lt) - 1)]
+    L = np.where(d == TRANSPARENT, -1.0, L)
+    pad = np.pad(L, 1, constant_values=-1.0)
+    diff_min = np.full((h, w), np.inf)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                nb = pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+                diff_min = np.minimum(diff_min, np.where(nb >= 0, L - nb, np.inf))
+    diff_min = np.where(np.isinf(diff_min), 0.0, diff_min)    # all-transparent surround
+    return (d != TRANSPARENT) & (diff_min >= min_dl)
 
 
 def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None):

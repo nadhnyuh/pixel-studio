@@ -111,7 +111,8 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
                darken_map=None, *, t=None, period: float = 1.0, mask=None,
                strength: float = 1.0, fade: float = 0.0, source=None,
                bright_only: float | None = None, stretch: float = 1.0,
-               dashes: tuple | None = None, dither="bayer4", seed: int = 0):
+               dashes: tuple | None = None, dither="bayer4", seed: int = 0,
+               lights=None, light_radius: float = 8.0):
     """Mirror the scene above ``axis_y`` into ``region`` (water, wet ground).
 
     Row ``axis_y + k`` samples source row ``axis_y - 1 - k // stretch``
@@ -134,6 +135,9 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
             (wet asphalt: lights only, cinematic §4; e.g. 0.6).
         stretch: >1 stretches the reflection vertically (2-4 = streaks).
         dashes: ``(on, off)`` rows - break streaks into dashes.
+        lights: ``[(x, y), ...]`` light-source points: only source pixels
+            within ``light_radius`` of one reflect (default ``bright_only``
+            0.6 when not given), giving a streak under each lamp only.
     Returns the canvas.
     """
     src_c = source if source is not None else canvas
@@ -153,6 +157,14 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
     m = MATRICES[dither or "none"]
     nM = m.shape[0]
     Lsrc = src_c.palette.lab[:, 0]
+    if lights:
+        if bright_only is None:
+            bright_only = 0.6
+        yy, xx = np.indices(src.shape)
+        near = np.zeros(src.shape, bool)
+        for lx, ly in lights:
+            near |= (xx - lx) ** 2 + (yy - ly) ** 2 <= light_radius ** 2
+        src = np.where(near, src, TRANSPARENT).astype(src.dtype)
     allowed = ~_protect_mask(canvas, ())
     if mask is not None:
         allowed &= np.asarray(mask, bool)

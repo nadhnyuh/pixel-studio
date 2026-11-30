@@ -81,3 +81,54 @@ def snow(c, rect, t=0.0, seed: int = 0, period: float = 4.0, flakes: int = 50,
         else:
             put(xx, yy, col["far"])
     return c
+
+
+def moths(c, center, radius: float = 14, n: int = 8, seed: int = 0, t=0.0,
+          period: float = 4.0, colors=None, only=None):
+    """Moths / insects circling a light at ``center`` (x, y). Each follows a
+    Lissajous orbit with integer turns per ``period`` (loops), radius
+    0.4-1.0 x ``radius`` (flatter vertically). Drawn as a 2px wing pair
+    (bright + dim) that flaps every other frame step. Far from the light
+    they use the dim colour, near it the bright one."""
+    import math
+    col = _merge({"near": "cream", "far": "sky_3", "wing": "sky_2"}, colors)
+    ok = None if only is None else {c._c(o) for o in only}
+    g = rng(seed)
+    cx, cy = center
+    for _ in range(n):
+        r = radius * (0.4 + 0.6 * g.random())
+        kx, ky = int(g.integers(1, 4)), int(g.integers(1, 4))
+        px_, py_ = g.random(), g.random()
+        u = 0.0 if t is None else t / period
+        x = cx + r * math.cos(2 * math.pi * (kx * u + px_))
+        y = cy + 0.6 * r * math.sin(2 * math.pi * (ky * u + py_))
+        xi, yi = int(round(x)), int(round(y))
+        flap = int(round(t * 12)) % 2 if t is not None else 0
+        near = math.hypot(x - cx, y - cy) < radius * 0.55
+        main = col["near"] if near else col["far"]
+        for (qx, qy, cc) in ((xi, yi, main), (xi + (1 if flap else -1), yi - flap, col["wing"])):
+            if ok is None or c.get(qx, qy) in ok:
+                c.px(qx, qy, cc)
+    return c
+
+
+def fireflies(c, rect, n: int = 10, seed: int = 0, t=0.0, period: float = 4.0,
+              colors=None, only=None):
+    """Fireflies drifting inside ``rect`` (x, y, w, h): each wanders +-3 px on
+    a closed loop and blinks (on ~1/3 of ``period``), with a dim trail px."""
+    import math
+    col = _merge({"on": "sun_1", "dim": "sun_2"}, colors)
+    ok = None if only is None else {c._c(o) for o in only}
+    x, y, w, h = rect
+    g = rng(seed)
+    for _ in range(n):
+        bx, by = x + g.random() * w, y + g.random() * h
+        ph = g.random()
+        u = 0.0 if t is None else t / period
+        fx_ = bx + 3 * math.sin(2 * math.pi * (u + ph))
+        fy_ = by + 2 * math.sin(4 * math.pi * (u + ph))
+        on = ((u + ph) % 1.0) < 0.34
+        xi, yi = int(round(fx_)), int(round(fy_))
+        if x <= xi < x + w and y <= yi < y + h and (ok is None or c.get(xi, yi) in ok):
+            c.px(xi, yi, col["on"] if on else col["dim"])
+    return c
