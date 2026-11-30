@@ -4,3 +4,4 @@ __pycache__/
 /tmp/
 examples/out/
 .pytest_cache/
+works/*/wip/

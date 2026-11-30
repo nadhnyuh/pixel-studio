@@ -43,7 +43,7 @@ Người dùng muốn một hệ thống **làm content hình ảnh để kiếm
 | A. Tự vẽ bằng code (thư viện hình khối, màu, dither) | Đúng chất, sáng tác tự do; chậm, chất lượng không đều | Dùng cho chế độ "chữ → tranh" |
 | B. Chuyển ảnh tự động (thu nhỏ + gom màu + làm sạch) | Nhanh, sát ảnh; chỉ khi có ảnh, dễ ra "ảnh vỡ hạt" | Dùng làm bước 1 của chế độ "ảnh → tranh" |
 | **C. Kết hợp A+B + vòng tự soát** | Tốn công dựng ban đầu nhất; chất lượng ổn định nhất | **Đã chọn** (người dùng chốt) |
-| D. API tạo ảnh AI | Đẹp nhất cho cảnh phức tạp; tốn tiền, cần key, khó giữ "pixel thật" | Để sau |
+| D. API tạo ảnh AI (kể cả chỉ phác bố cục) | Nhanh; nhưng mất lợi thế "No AI", quyền tác giả yếu | **Loại bỏ** (người dùng chốt 2026-11-30) |
 | Xây tiếp trên `pixel-portal` | Tận dụng 4 tập có sẵn | Người dùng chọn làm mới từ đầu |
 
 ## 5. Phần người dùng đã quyết

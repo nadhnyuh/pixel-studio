@@ -1,0 +1,415 @@
+diff --git a/works/2026-11-30-snow-lamp/scene.py b/works/2026-11-30-snow-lamp/scene.py
+index 4419ca0..e480f1c 100644
+--- a/works/2026-11-30-snow-lamp/scene.py
++++ b/works/2026-11-30-snow-lamp/scene.py
+@@ -43,17 +43,17 @@ FINAL = HERE / "final"
+ # (name, OKLab L, C, hue deg). Cool ambient ramp n0..n13 leans violet when
+ # dark and cyan-blue when light; warm families only around the lamp.
+ SPEC = [
+-    ("n0", .100, .022, 278), ("n1", .120, .028, 276), ("n2", .140, .033, 273),
+-    ("n3", .160, .038, 270), ("n4", .180, .042, 267), ("n5", .200, .046, 264),
+-    ("n6", .220, .048, 261), ("n7", .245, .050, 258), ("n8", .280, .050, 255),
+-    ("n9", .320, .050, 252), ("n10", .370, .048, 249), ("n11", .430, .046, 246),
+-    ("n12", .500, .043, 243), ("n13", .580, .040, 240),
++    ("n0", .100, .040, 278), ("n1", .120, .046, 276), ("n2", .140, .052, 273),
++    ("n3", .160, .057, 270), ("n4", .180, .060, 267), ("n5", .200, .062, 264),
++    ("n6", .220, .064, 261), ("n7", .245, .065, 258), ("n8", .280, .065, 255),
++    ("n9", .320, .064, 252), ("n10", .370, .064, 249), ("n11", .430, .066, 247),
++    ("n12", .500, .068, 245), ("n13", .560, .066, 243), ("n14", .640, .060, 240),
+     ("hh0", .265, .040, 292), ("hh1", .310, .036, 335), ("hh2", .380, .045, 38),
+-    ("w0", .450, .024, 310), ("w1", .550, .050, 62), ("w2", .660, .068, 74),
+-    ("w3", .790, .125, 82),
++    ("w0", .410, .050, 32), ("w1", .530, .070, 52), ("w2", .670, .095, 68),
++    ("w3", .760, .150, 76),
+     ("a0", .500, .110, 48), ("a1", .640, .140, 60), ("a2", .800, .150, 82),
+     ("a3", .940, .060, 95),
+-    ("b0", .240, .030, 40), ("b1", .330, .045, 52),
++    ("f0", .720, .055, 78), ("b0", .240, .030, 40), ("b1", .330, .045, 52),
+     ("v0", .200, .040, 279), ("v1", .240, .042, 278), ("v2", .280, .042, 277),
+     ("v3", .320, .040, 276),
+ ]
+@@ -64,8 +64,9 @@ def _hex(L, C, h):
+ 
+ 
+ BASE = Palette("snow-lamp", [_hex(L, C, h) for _, L, C, h in SPEC], [s[0] for s in SPEC],
+-               {"ramps": {"n": [f"n{i}" for i in range(14)]}})
+-NR = [BASE[f"n{i}"] for i in range(14)]
++               {"ramps": {"n": [f"n{i}" for i in range(15)]}})
++NR = [BASE[f"n{i}"] for i in range(15)]
++NTOP = len(NR) - 1
+ WARM_LADDER = [BASE[k] for k in ("hh0", "hh1", "hh2", "w0", "w1", "w2", "w3")]
+ L_OF = BASE.lab[:, 0]
+ 
+@@ -77,7 +78,7 @@ def nshift_lut(steps):
+     nl = L_OF[NR]
+     for i in range(len(BASE)):
+         j = int(np.argmin(np.abs(nl - L_OF[i])))
+-        lut[i] = NR[min(13, max(0, j + steps))]
++        lut[i] = NR[min(NTOP, max(0, j + steps))]
+     return lut
+ 
+ 
+@@ -165,12 +166,9 @@ def tree_masks(segs, snow_rng, snow_thick=1, keep=0.85):
+         m = np.zeros((H, W), bool)
+         stamp_line(m, x0, y0, x1, y1, t)
+         cols = np.nonzero(m.any(0))[0]
+-        run_on = True
++        if len(cols) < 3 or snow_rng.random() > keep:
++            continue
+         for cx in cols:
+-            if snow_rng.random() > (keep if run_on else 0.35):
+-                run_on = not run_on
+-            if not run_on:
+-                continue
+             top = int(np.argmax(m[:, cx]))
+             th = snow_thick if t >= 3 else 1
+             for k in range(1, th + 1):
+@@ -194,20 +192,15 @@ def build():
+     bands = [(0, "n1"), (44, "n2"), (88, "n3"), (122, "n4"), (150, "n5"), (170, "n6"),
+              (181, "n7")]
+     for i, (y0, col) in enumerate(bands):
+-        y1 = bands[i + 1][0] if i + 1 < len(bands) else HORIZON
+-        d[y0:y1] = BASE[col]
+-        if i:                                      # broken 1-px strata at each seam
+-            prev = BASE[bands[i - 1][1]]
+-            for yo, colr in ((2, prev), (-3, BASE[col]), (-6, BASE[col])):
+-                x = int(rng.integers(0, 20))
+-                while x < W:
+-                    ln = int(rng.integers(8, 40 if yo != -6 else 18))
+-                    if not (140 <= y0 + yo <= 176):          # keep the lyric band quiet
+-                        d[y0 + yo, x:x + ln] = colr
+-                    else:
+-                        xs_ = [q for q in range(x, min(W, x + ln)) if not 96 <= q <= 224]
+-                        d[y0 + yo, xs_] = colr
+-                    x += ln + int(rng.integers(6, 30 if yo != -6 else 70))
++        if i == 0:
++            d[:HORIZON] = BASE[col]
++            continue
++        wl = rng.uniform(44, 80)
++        edge = y0 + 1.6 * np.sin(2 * math.pi * xx[0] / wl + rng.uniform(0, 6.3)) \
++            + 0.8 * np.sin(2 * math.pi * xx[0] / (wl * 0.37) + rng.uniform(0, 6.3))
++        if 140 <= y0 <= 176:                         # lyric band: a calm, flat seam
++            edge = np.where((xx[0] >= 96) & (xx[0] <= 224), y0, edge)
++        d[(yy >= np.round(edge)[None, :]) & (yy < HORIZON)] = BASE[col]
+     # --- far plane: low roofs + fine treeline, lighter toward the sky
+     far = np.zeros((H, W), bool)
+     for hx, hw, hh in ((30, 26, 8), (236, 22, 7), (290, 18, 10)):
+@@ -243,40 +236,43 @@ def build():
+     shade = np.where(fr < 0.045 + 0.02 * np.sin(X * 0.13), 1, np.where(fr < 0.045 + lee, -1, 0))
+     shade = shade * ((dz > 6) & (dz < 120))
+     # brighter far (grazing sky light), darker toward the viewer
+-    base_L = 0.345 - 0.16 * np.clip((yy - HORIZON) / 132.0, 0, 1) ** 0.7
++    yb = yy + 3.0 * np.sin(xx / 47.0 + 0.6) + 1.5 * np.sin(xx / 17.0 + 2.0)
++    base_L = 0.345 - 0.16 * np.clip((yb - HORIZON) / 132.0, 0, 1) ** 0.7
+     nl = L_OF[NR]
+     gi = np.abs(base_L[..., None] - nl[None, None, :]).argmin(-1) + shade.astype(int)
+-    gi = np.clip(gi, 0, 13)
++    gi = np.clip(gi, 0, 12)
++    # crest tops facing the sky: bright cool snow (1-2 px), strongest mid-field
++    crest = (shade > 0) & (dz > 8) & (dz < 70)
++    gi = np.where(crest, np.maximum(gi + 3, 11 + (fr < 0.02)), gi)
+     ground_level = np.where(g, gi, -1)          # cool-ramp level of the ground
+ 
+     # footprints: alternating dents along a curve, sized by depth
+-    def bez(s):
+-        p = [(104, 324), (124, 262), (134, 232), (138, 210)]
+-        u = 1 - s
+-        return (u ** 3 * p[0][0] + 3 * u * u * s * p[1][0] + 3 * u * s * s * p[2][0] + s ** 3 * p[3][0],
+-                u ** 3 * p[0][1] + 3 * u * u * s * p[1][1] + 3 * u * s * s * p[2][1] + s ** 3 * p[3][1])
++    pts = [(178, 322), (170, 268), (160, 238), (139, 209)]
++
++    def bez(t):
++        u = 1 - t
++        return tuple(u ** 3 * pts[0][k] + 3 * u * u * t * pts[1][k] + 3 * u * t * t * pts[2][k]
++                     + t ** 3 * pts[3][k] for k in (0, 1))
+     dent = np.zeros((H, W), bool)
+     rimm = np.zeros((H, W), bool)
+-    s, side = 0.0, 1
+-    while s < 0.97:
+-        px, py = bez(s)
+-        dd = max(py - HORIZON, 3)
+-        ppm = 0.595 * dd
+-        fx = px + side * 0.09 * ppm
+-        rx, ry = max(0.6, 0.075 * ppm), max(0.5, 0.075 * ppm * 0.4)
+-        m = ((xx - fx) / rx) ** 2 + ((yy - py) / ry) ** 2 <= 1
+-        if not m.any() and 0 <= round(py) < H:
+-            m[int(round(py)), int(round(fx))] = True
+-        dent |= m
+-        rimm |= np.roll(m, -1, 0) & ~m & (yy > 0)
+-        step = 0.36 * ppm
+-        # advance s until the curve has moved ``step`` px
+-        q, (ax, ay) = s, (px, py)
++    t, side = 0.0, 1
++    while t < 0.985:
++        px, py = bez(t)
++        sz = 2 if py > 262 else 1
++        fx = int(round(px + side * (1.2 if py > 250 else 0.6)))
++        fy = int(round(py))
++        if 0 <= fy < H:
++            dent[fy, fx:fx + sz] = True
++            if fy - 1 >= 0:
++                rimm[fy - 1, fx:fx + sz] = True
++        step = 3 + 2 * np.clip((py - 209) / 100, 0, 1)        # 3 px far -> 5 px near
++        q, (ax, ay) = t, (px, py)
+         while q < 1 and math.hypot(bez(q)[0] - ax, bez(q)[1] - ay) < step:
+             q += 0.002
+-        s, side = q, -side
++        t, side = q, -side
++    rimm &= ~dent
+     ground_level = np.where(g & dent, np.maximum(ground_level - 2, 0), ground_level)
+-    ground_level = np.where(g & rimm & ~dent, np.minimum(ground_level + 2, 13), ground_level)
++    ground_level = np.where(g & rimm, np.minimum(ground_level + 1, NTOP), ground_level)
+     d[g] = np.array(NR)[ground_level[g]]
+     # lee sides of drifts and the insides of footprints take violet shadow
+     VR = [BASE[f"v{i}"] for i in range(4)]
+@@ -301,18 +297,18 @@ def build():
+     mid_cols = {}
+     for (tx, ty, th, col, seed) in ((44, 200, 70, "n4", 5), (86, 206, 92, "n3", 7),
+                                     (268, 208, 98, "n3", 11), (240, 199, 54, "n4", 13),
+-                                    (128, 197, 30, "n5", 17)):
++                                    ):
+         r2 = np.random.default_rng(seed)
+         segs = []
+         trunk_len = th * 0.34
+         grow_tree(r2, tx, ty, 90, trunk_len, max(2.0, th / 26), 6, segs, spread=36,
+                   shrink=(.62, .78), forbid=quiet)
+-        w_, s_ = tree_masks(segs, r2, snow_thick=1)
++        w_, s_ = tree_masks(segs, r2, snow_thick=1, keep=0.9)
+         new = w_ & ~mid_wood
+         d[new] = BASE[col]
+         mid_cols[col] = mid_cols.get(col, np.zeros((H, W), bool)) | new
+         sn = s_ & ~mid_wood & ~w_
+-        d[sn] = BASE["n8" if col == "n3" else "n9"]
++        d[sn] = BASE["n11" if col == "n3" else "n10"]
+         mid_wood |= w_
+         mid_snow |= sn
+         # snow drift at the foot
+@@ -392,8 +388,6 @@ def build():
+         bput(x, by - 12, "n10")
+         bput(x + 1, by - 12, "n10")
+     # shadow under the seat (the lamp is up and to the right)
+-    shadow = (xx > bx0 + 1 - (yy - by + 8) // 3) & (xx < bx1 - 3 - (yy - by + 8) // 3) \
+-        & (yy > by - 8) & (yy <= by - 1) & ~bench
+     depth[bench] = 2
+ 
+     # --- figure with umbrella, walking away
+@@ -423,11 +417,11 @@ def build():
+             fig[y, x] = True
+     d[fy_ - 1, fx_ + 2] = BASE["n0"]
+     fig[fy_ - 1, fx_ + 2] = True
+-    # lamp-facing rim (right edge of coat), faint
+-    for y in range(fy_ - 15, fy_ - 5):
++    # lamp-facing warm rim: right edge of the umbrella, shoulder and coat
++    for y in range(fy_ - 21, fy_ - 4):
+         xs = np.nonzero(fig[y])[0]
+         if xs.size:
+-            d[y, xs.max()] = BASE["n3"]
++            d[y, xs.max()] = BASE["hh1" if y < fy_ - 12 else "hh0"]
+     depth[fig] = 2
+ 
+     # --- near frame trees: trunks off the edges, limbs arching over the top
+@@ -452,12 +446,14 @@ def build():
+                 grow_tree(r3, x1, y1, la, r3.uniform(26, 40), 6 - piece * 0.45, 5, segs,
+                           spread=30, shrink=(.66, .82), forbid=central, bias=-out * 8)
+             x, y, a = x1, y1, a + r3.uniform(-4, 4)
+-        w_, s_ = tree_masks(segs, r3, snow_thick=2, keep=0.9)
++        w_, s_ = tree_masks(segs, r3, snow_thick=2, keep=0.95)
+         near_wood |= w_
+         near_snow |= s_
+     near_snow &= ~near_wood
+     d[near_wood] = BASE["n0"]
+-    d[near_snow] = BASE["n6"]
++    d[near_snow] = BASE["n12"]
++    # second (lower) snow row is the shaded side of the cap
++    d[near_snow & np.roll(near_snow, 1, 0)] = BASE["n9"]
+     # sky-glow rim on the inner edge of trunks (the lit side faces the lamp)
+     rim = near_wood & ~np.roll(near_wood, 1, 1) & (xx > 200) & (yy > 60) & (yy < 250)
+     rim |= near_wood & ~np.roll(near_wood, -1, 1) & (xx < 120) & (yy > 60) & (yy < 250)
+@@ -465,39 +461,83 @@ def build():
+     d[rim] = np.where(dist[rim] < 120, BASE["n6"], np.where(dist[rim] < 170, BASE["n4"], BASE["n2"]))
+     depth[near_wood | near_snow] = 3
+ 
+-    # --- foreground: dark snow bank + stalks poking through (9:16 only)
+-    bank = yy > 296 - 8 * np.sin((xx - 30) / 46.0) - 3 * np.sin(xx / 13.0)
+-    bank &= ~near_wood
+-    d[bank] = BASE["n3"]
+-    d[bank & ~np.roll(bank, 1, 0)] = BASE["n5"]        # top edge of the bank
++    # --- foreground: near-black snow mound framing the bottom, cool 1-px rim,
++    # and two soft ridges in front of it (the trail crosses them)
+     stalks = np.zeros((H, W), bool)
+-    r4 = np.random.default_rng(31)
+-    for cx0, cy0, n in ((40, 300, 7), (282, 302, 6), (96, 318, 4)):     # dry shrubs
+-        segs = []
+-        for _ in range(n):
+-            grow_tree(r4, cx0 + r4.integers(-8, 9), cy0, r4.uniform(62, 118), r4.uniform(5, 9),
+-                      1.0, 2, segs, spread=30, shrink=(.6, .8))
+-        sw, ss = tree_masks(segs, r4, keep=0.7)
+-        stalks |= sw
+-        d[ss & ~stalks & ~bank] = BASE["n5"]
+-    d[stalks] = BASE["n0"]
++    bank = np.zeros((H, W), bool)
++    for (cx, cy, rx, ry) in ((40, 318, 120, 26), (300, 322, 110, 30), (150, 334, 40, 14)):
++        wob = 1.5 * np.sin(xx / 9.0 + cx) + 1.0 * np.sin(xx / 4.3)
++        bank |= ((xx - cx) / rx) ** 2 + ((yy - cy - wob) / ry) ** 2 <= 1
++    bank &= ~near_wood
++    d[bank] = BASE["n1"]
++    top = bank & ~np.roll(bank, 1, 0)
++    d[top] = BASE["n10"]
++    d[bank & np.roll(top, 1, 0)] = BASE["n5"]
++    # a few soft drifts in the open snow (crest lit by sky, lee in violet)
++    for (cx, cy, rx) in ((96, 258, 30), (244, 266, 36), (205, 284, 22)):
++        for x in range(cx - rx, cx + rx + 1):
++            u = (x - cx) / rx
++            y = int(round(cy - 3 * (1 - u * u)))
++            if 0 <= x < W and not bank[y, x] and not near_wood[y, x]:
++                d[y, x] = BASE["n10" if abs(u) < 0.7 else "n9"]
++                d[y + 1:y + 3 + int(2 * (1 - abs(u))), x] = BASE["v1"]
+     depth[bank | stalks] = 3
+ 
++    # clean orphan pixels in the sky / tree layers (recipes §0)
++    from studio.parts._util import remove_orphans
++    remove_orphans(c, (0, 0, W, HORIZON + 1), keep=("n12", "n11", "n10", "hh0", "hh1"))
++    d = c.data                                   # remove_orphans swaps the array
++
+     # ----------------------------------------------------- lighting
+-    halo_f = radial(W, H, LAMP[0], LAMP[1], 31, "quad")
+-    halo_k = quantise(halo_f, 3, "bayer4", 0.3)
+-    air = ramp_map(3, 0.05, cap="w1")
+-    apply_field(c, halo_f, air, 3, dither="bayer4", soft=0.3,
+-                mask=(depth <= 2) & ~lamp & ~ground & ~mid_wood)
+-    # lit pool on the ground (flat ellipse, ~4.5:1)
+-    pool_f = np.clip(radial(W, H, POOL[0], POOL[1], 74, 1.6, squash=0.21) * 1.25, 0, 1)
+-    pool_f = np.where(shadow, pool_f * 0.45, pool_f)
+-    # drifts and soft noise break the ellipse: crests catch more light
+-    pool_f = np.clip(pool_f * (1 + 0.22 * shade + 0.12 * np.sin(xx * 0.21 + yy * 0.9)
+-                               * np.sin(xx * 0.07 - 1.0)), 0, 1) * (pool_f > 0.02)
+-    pool_f = np.where(dent, pool_f * 0.55, pool_f)
+-    pool = ramp_map(4, 0.12, warm=('w0', 'w1', 'w2', 'w3'))
+-    apply_field(c, pool_f, pool, 4, dither="bayer4", soft=0.25, mask=ground & ~lamp & ~fig)
++    bay = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + 0.5) / 16
++    B = bay[yy % 4, xx % 4]
++    # light volume in the falling snow: tall ellipse round the glass + a
++    # trapezoid flaring down to the pool; one step only, 2-px Bayer edges
++    lx_, ly_ = LAMP
++    # the lantern roof blocks the light above: a bell, not a disc
++    ry_up = np.where(yy < ly_, 13.0, 34.0)
++    e_d = np.hypot((xx - lx_) / np.where(yy < ly_, 16.0, 30.0), (yy - ly_ - 4) / ry_up)
++    v_c = np.clip((1 - e_d) * 16 / 2.0 + 0.5, 0, 1)
++    tt = np.clip((yy - (ly_ + 7)) / (BASE_Y - ly_ - 7), 0, 1)
++    halfw = 6 + 44 * tt
++    v_t = np.clip((halfw - np.abs(xx - lx_)) / 2.5 + 0.5, 0, 1) * (yy > ly_ + 7) * (yy < BASE_Y)
++    vol_f = np.maximum(v_c, v_t * 0.999)
++    vol = vol_f > B
++    vmask = vol & (depth <= 2) & ~lamp & ~ground & ~mid_wood
++    d[vmask] = nshift_lut(1)[d[vmask]]
++    # tight warm glow hugging the glass (r <= 9, taller than wide)
++    glow = (np.hypot((xx - lx_) / 7.5, (yy - ly_) / 9.0) < 1 + (B - 0.5) * 0.25) & ~lamp
++    d[glow] = lit_lut(2, 0.06, cap="w1")[d[glow]]
++    halo_f = np.where(glow, 1.0, np.where(vol, 0.45, 0.0))
++    halo_k = np.where(glow, 3, np.where(vol, 1, 0)).astype(np.int16)
++
++    # lit pool: warped rings (noise lobes per ring), Bayer sides, hard front
++    px0, py0 = POOL
++    dxp, dyp = xx - px0, (yy - py0) / 0.17
++    dist = np.hypot(dxp, dyp)
++    th = np.arctan2(dyp, dxp)
++    rr = np.random.default_rng(77)
++    level = np.zeros((H, W), np.int16)
++    for R in (82, 63, 45, 27, 9):
++        n1, n2 = rr.integers(6, 11), rr.integers(3, 6)
++        rk = R * (1 + 0.08 * np.sin(n1 * th + rr.uniform(0, 6.3))
++                  + 0.05 * np.sin(n2 * th + rr.uniform(0, 6.3)))
++        soft = np.where(dyp > 0, 0.0, 3.0 / R)
++        level += (dist / rk < 1 + (B - 0.5) * soft).astype(np.int16)
++    level = np.where(level > 0, level + (shade > 0) - (shade < 0) - dent, 0)
++    # bench shadow: parallelogram cast left-down from the seat, plus under-seat
++    sh_y = yy - by
++    cast = (sh_y >= -7) & (sh_y <= 6) & (xx >= bx0 - np.maximum(sh_y, 0) * 1.1) \
++        & (xx <= bx1 - 4 - np.maximum(sh_y, 0) * 1.1)
++    shadow = cast & ~bench
++    level = np.where(shadow, level - 2, level)
++    level = np.clip(level, 0, 5)
++    pool_cols = [None, None, BASE["w0"], BASE["w1"], BASE["w2"], BASE["w3"]]
++    pm = ground & ~lamp & ~fig & ~bench & (level > 0)
++    up1 = nshift_lut(1)
++    lit_px = np.where(level == 1, up1[d], np.array([0, 0] + pool_cols[2:])[level])
++    d[pm] = lit_px[pm]
++    pool_f = level / 5.0
+     # up-facing snow on the bench catches the lamp strongly
+     bsnow = bench & (d == BASE["n10"])
+     top_f = np.clip(radial(W, H, LAMP[0], BASE_Y - 10, 64, "linear") * 1.2, 0, 1)
+@@ -508,22 +548,19 @@ def build():
+     obj = ((bench & ~bsnow) | (lamp & (yy > BASE_Y - 8)) | fig | trunks) & (depth == 2)
+     apply_field(c, spill_f, ramp_map(3, 0.07), 3, dither="bayer4", soft=0.5, mask=obj)
+ 
+-    cone_f = np.zeros((H, W))
+-    dx, dy = xx - LAMP[0], yy - (LAMP[1] + 4)
+-    ang = np.abs(np.degrees(np.arctan2(dx, np.maximum(dy, 1e-3))))
+-    cone_f = np.clip(1 - ang / 30.0, 0, 1) ** 0.7 * np.clip(1 - np.hypot(dx, dy) / 108, 0, 1) \
+-        * (dy > 0)
+-    cone_f = np.maximum(cone_f, halo_f)
++    core = (np.hypot(xx - lx_, yy - ly_) < 20) | ((np.abs(xx - lx_) < halfw * 0.55) & (v_t > 0.5))
++    cone_f = np.where(vol, np.where(core, np.clip(1 - np.hypot(xx - lx_, yy - ly_) / 120, 0.4, 1),
++                                    0.2), 0.0)
+     return dict(canvas=c, depth=depth, halo_k=halo_k, cone_f=cone_f, ground=ground, lamp=lamp,
+                 fig=fig, bench=bench, pool_f=pool_f)
+ 
+ 
+ # ---------------------------------------------------- animation: snow + glints
+ FLAKE_LAYERS = (   # name, chains, speeds (px/frame), path wavelength, sway amp, lift steps
+-    ("far", 120, (1 / 3, 1 / 2, 2 / 3), 24, 1, 3, 1),
+-    ("mid", 70, (1.0,), 32, 1, 5, 2),
+-    ("near", 18, (2.0,), 24, 1, 7, 3),
+-    ("lit", 110, (1 / 2, 1.0, 1.0), 20, 1, 0, 2),     # only visible inside the lamp light
++    ("far", 300, (1 / 3, 1 / 2, 2 / 3), 24, 1, 5, 1),
++    ("mid", 300, (1.0,), 32, 1, 7, 2),
++    ("near", 90, (2.0,), 24, 1, 10, 3),
++    ("lit", 45, (1 / 2, 1.0, 1.0), 20, 1, 0, 2),     # only visible inside the lamp light
+ )
+ 
+ 
+@@ -550,11 +587,11 @@ def make_glints(S, seed=5):
+     [bg]*(n-1) + [bright]; n differs per range so they never sync."""
+     c = S["canvas"]
+     r = np.random.default_rng(seed)
+-    ok = S["ground"] & (S["pool_f"] > 0.12)
++    ok = S["ground"] & (S["pool_f"] > 0.1)
+     ys, xs = np.nonzero(ok)
+     pick = r.choice(len(ys), 46, replace=False)
+-    bright = {"w0": "w2", "w1": "w3", "w2": "a3", "w3": "a3", "n10": "n12", "n11": "n13",
+-              "n9": "n11", "hh2": "w2", "hh1": "w1"}
++    bright = {"w0": "w2", "w1": "w3", "w2": "w3", "n10": "n13", "n11": "n14",
++              "n9": "n12", "n12": "n14"}
+     lens = [8, 12, 16, 12, 8, 16, 12, 8, 16]
+     groups = {}
+     for i in pick:
+@@ -588,15 +625,15 @@ def renderer(S):
+     pal = cyc.palette
+     air = ramp_map(3, 0.06, cap="w2")
+     luts = {L[0]: nshift_lut(L[5]) for L in FLAKE_LAYERS if L[0] != "lit"}
+-    shade_near = nshift_lut(5)
++    shade_near = nshift_lut(7)
+     cone_f = S["cone_f"]
+-    lit_cols = [BASE["n12"], BASE["w2"], BASE["a3"]]
++    lit_cols = [BASE["n12"], BASE["f0"], BASE["w3"]]
+     fl = flakes()
+ 
+     def colour(lut, y, x):
+         i = lut[base[y, x]]
+         k = halo_k[y, x]
+-        return lit_cols[int(k) - 1] if k > 0 else i
++        return lit_cols[min(2, int(k))] if k > 0 else i
+ 
+     def frame(f):
+         out = apply_cycles(cyc, specs, f)
+@@ -615,8 +652,8 @@ def renderer(S):
+                             dd[yy_, xx_] = colour(lut, yy_, xx_)
+                 elif q["layer"] == "lit":
+                     cf = cone_f[y, x]
+-                    if cf > 0.16 and depth[y, x] <= 2 and not S["lamp"][y, x]:
+-                        dd[y, x] = lit_cols[0 if cf < 0.3 else 1 if cf < 0.62 else 2]
++                    if cf > 0 and depth[y, x] <= 2 and not S["lamp"][y, x]:
++                        dd[y, x] = lit_cols[0 if cf < 0.3 else 1 if cf < 0.75 else 2]
+                 elif depth[y, x] <= q["maxdepth"]:
+                     dd[y, x] = colour(luts[q["layer"]], y, x)
+         return out
