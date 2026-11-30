@@ -40,3 +40,4 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 - Thay người bằng `parts.figure` nhưng giữ màu cũ (áo mat_3/mat_4 xám, khăn bị che) → đúng dáng vẫn đọc tượng đá; đổi `colors` cùng lúc: áo 1 họ màu có hue, khăn acc ≥2×3px phía đèn (pier-lantern v5).
 - Vòng sửa chỉ làm 1/3 lỗi nặng của phê bình trước → điểm đứng yên; mỗi vòng sửa đủ 3 lỗi nặng, ghi đã sửa lỗi nào trong notes (pier-lantern v5).
 - Hộp `figures=` cho review gồm cả cần câu/đồ cầm tay → figure_readable đo cả nền (fill/head sai); hộp chỉ ôm thân người (pier-lantern v5).
+- Đẩy motion qua 2% bằng hạt 1px (đom đóm 34, glint) → orphans 2.08% FAIL trên MP4; motion bằng vật có khối (thuyền lắc, sương, gợn ≥3px); và values/tâm điểm phẳng không sửa được bằng vòng chi tiết — đặt cỡ tâm điểm (≥1/6 cao) + dải giá trị ngay trong brief (pier-lantern v6).

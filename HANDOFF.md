@@ -8,7 +8,7 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 - Quyết định: **không dùng AI tạo ảnh ở bất kỳ khâu nào**. Kênh nhắm quốc tế → chữ trên hình tiếng Anh. Master vuông 320×320 → cắt 16:9 (chính) + 9:16. Phong cách đích: pixel điện ảnh (1 tông chủ đạo + 1 nguồn sáng nhấn), format lyric-edit. Không cần app/dashboard; có thể làm trang gallery duyệt sau.
 
 ## Việc tiếp theo (phiên mới)
-1. Gọi **art-director**: chấm hệ thống theo `docs/system-rubric.md` → `docs/system-eval/v1.md`, giao từng mục CHƯA cho 1 vai.
+1. Đọc chấm hệ thống mới nhất `docs/system-eval/` (số lớn nhất); mục CHƯA chờ người dùng quyết, không tự thêm vòng.
 2. Lead điều phối toolsmith/artist/editor xử lý gap (≤2 song song), push sau mỗi mục.
 3. Lặp: art-director chấm lại → đến khi 8/8 mục ĐẠT. Mục 1 & 7 dùng **cảnh THỬ nhỏ**, không phải sản phẩm.
 4. Đóng gói: cập nhật skills/README/CLAUDE.md theo thực tế; báo người dùng; phiên sau bắt đầu **dự án đầu tiên** (≥1 sản phẩm/ngày, art-director ≥9/10 rồi người dùng duyệt mắt).
@@ -32,7 +32,7 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 | `2026-11-30-neon-alley` | v1 xong | AD v3 5/10 | sáng/quầng/người-ánh sáng |
 | `2026-11-30-payday-meme` | v1 still | chưa chấm | chốt mascot, thử loop 6 s |
 | `2026-11-30-snow-lamp` | v1 (v2 dở: `v2-partial.patch`) | AD v3 5/10 | người, cành, chiều sâu (`critique/v3.md`) |
-| `2026-12-01-test-pier-lantern` | cảnh THỬ; bản mới nhất = scene_vN.py cao nhất, `final/` = bản đó, bản cũ ở `final/v1..` | AD: 6.5/10 qua v1–v5 (đã có `parts.figure`) | xem `critique/` mới nhất, `notes.md` |
+| `2026-12-01-test-pier-lantern` | cảnh THỬ; bản mới nhất = scene_vN.py cao nhất, `final/` = bản đó, bản cũ ở `final/v1..` | AD: 6.5 qua v1–v5; v6 7/10 (`critique/v8.md`, lượt cuối) | dừng vòng tự động; người dùng quyết (`docs/system-eval/v7.md`) |
 
 ## Quy tắc vận hành
 - **Cập nhật trạng thái**: mỗi commit đổi bản/điểm của một tác phẩm phải sửa luôn dòng 1 `status:` của `brief.md` + dòng trong bảng ở HANDOFF.md (không ghi số test cụ thể).
@@ -40,7 +40,7 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 - Gặp giới hạn 5 giờ: subagent dừng giữa chừng → khi reset, SendMessage để nó làm tiếp (không tạo mới).
 - Mỗi lỗi người dùng chỉ ra → 1 dòng vào `lessons.md`.
 
-## Hệ thống (AD v4, 2026-11-30): 4/8 — đạt 2,3,4,8; CHƯA 1,5,6,7. Thang chấm đã hiệu chỉnh bằng 8 cặp so sánh của người dùng (`docs/briefs/calibration.md`). AD v5: 5/8 (CHƯA 5,6,7); token đo thật ở `docs/token-budget.md`.
+## Hệ thống (AD v4, 2026-11-30): 4/8 — đạt 2,3,4,8; CHƯA 1,5,6,7. Thang chấm đã hiệu chỉnh bằng 8 cặp so sánh của người dùng (`docs/briefs/calibration.md`). AD v5: 5/8; v6: 6/8; **v7 (lượt cuối): 7/8, CHƯA mục 7** (cảnh thử 7/10 < 8). Token đo thật ở `docs/token-budget.md`.
 
 ## Chờ người dùng (ghi tự động 2026-11-30 đêm)
 - Sửa `.claude/skills/make-post/SKILL.md` bị hệ thống chặn: dòng `save_mp4(tall, ..., scale=6)` phải là `scale=1` (compose_vertical đã ra 1080×1920) và nói rõ import đúng file cảnh cuối (scene.py hay scene_vN.py). Bản vá: `docs/skill-staging/2026-12-01-make-post-fixes.patch` (mô tả, chưa dạng diff chuẩn). Cũng chưa áp: 1 dòng lessons về 'một tông màu' (bài học dựa trên so cặp của người dùng).
