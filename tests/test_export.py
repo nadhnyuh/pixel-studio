@@ -88,3 +88,71 @@ def test_compose_letterbox_and_shrink(pal):
     assert (out.w, out.h) == (1080, 1920)
     assert out.get(0, 0) == pal.darkest() and out.get(540, 960) == pal["red"]
     assert TRANSPARENT not in np.unique(out.data)
+
+
+# ---------------------------------------------------------------- 16:9 master
+from studio.export import (LAND_H, LAND_W, SAFE_BOX_LANDSCAPE, bright_focus,  # noqa: E402
+                           compose_landscape, derive_vertical)
+
+
+def master(pal):
+    c = Canvas(320, 180, pal, fill="night_1")
+    c.rect(0, 120, 320, 60, "ink")
+    c.rect(212, 50, 3, 3, "cream")                       # the accent light
+    return c
+
+
+def _ink_box(out, base):
+    ys, xs = np.nonzero(out.data != base.data)
+    return xs.min(), ys.min(), xs.max(), ys.max()
+
+
+def test_compose_landscape_exact_x6_and_caption_safe(pal):
+    art = master(pal)
+    out = compose_landscape(art)
+    assert (out.w, out.h) == (LAND_W, LAND_H) == (1920, 1080)
+    assert (out.data == art.upscale(6).data).all()
+    cap = compose_landscape(art, "the night we met")
+    x0, y0, x1, y1 = _ink_box(cap, out)
+    bx0, by0, bx1, by1 = SAFE_BOX_LANDSCAPE
+    assert bx0 <= x0 and x1 < bx1 and by0 <= y0 and y1 < by1
+    assert y0 > 1080 * 0.6                               # lower third by default
+    assert x0 % 6 == 0 and y0 % 6 == 0                   # on the art pixel grid
+
+
+def test_bright_focus_finds_accent(pal):
+    assert bright_focus(master(pal)) == (213, 51)
+
+
+def test_derive_vertical_modes(pal):
+    art = master(pal)
+    for mode in ("reframe", "letterbox", "extend"):
+        v = derive_vertical(art, mode)
+        assert (v.w, v.h) == (OUT_W, OUT_H)
+    r = derive_vertical(art, "reframe")                  # 90x160 x12, full bleed, around the lamp
+    crop = art.crop(213 - 45, 51 - 80 if 51 - 80 > 0 else 0, 90, 160)
+    assert (r.data == crop.upscale(12).data).all()
+    r2 = derive_vertical(art, "reframe", focal_x=0, fill=False)
+    assert (r2.data[60:1860] == art.crop(0, 0, 108, 180).upscale(10).data).all()
+    assert (r2.data[:60] == pal.darkest()).all()
+    lb, rect = derive_vertical(art, "letterbox", return_rect=True)
+    assert rect == (60, 690, 960, 540)
+    assert (lb.data[690:1230, 60:1020] == art.upscale(3).data).all()
+    ex = derive_vertical(art, "extend")
+    assert (ex.data[690:1230, 60:1020] == art.upscale(3).data).all()
+    black = (lb.data == pal.darkest()).mean()
+    assert (ex.data == pal.darkest()).mean() < black     # bars filled with the dimmed scene
+    L = pal.lab[:, 0]
+    assert L[ex.data[:690]].mean() <= L[r.data[:690]].mean()
+
+
+def test_derive_vertical_caption_in_safe_box(pal):
+    art = master(pal)
+    for mode in ("reframe", "letterbox", "extend"):
+        base = derive_vertical(art, mode)
+        cap = derive_vertical(art, mode, caption="i still remember")
+        x0, y0, x1, y1 = _ink_box(cap, base)
+        bx0, by0, bx1, by1 = SAFE_BOX
+        assert bx0 <= x0 and x1 < bx1 and by0 <= y0 and y1 < by1, mode
+        if mode != "reframe":
+            assert y1 < 690                              # above the art band

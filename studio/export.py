@@ -1,4 +1,6 @@
-"""Export: PNG, GIF, MP4 and the 1080x1920 vertical (TikTok) layout.
+"""Export: PNG, GIF, MP4, the 1080x1920 vertical (TikTok) layout and the
+1920x1080 cinematic master (``compose_landscape``) with its derived 9:16
+(``derive_vertical``).
 
 All enlargement is integer nearest-neighbour, so pixels stay square and
 sharp. MP4 goes through an ``ffmpeg`` pipe: H.264, yuv420p, BT.709
@@ -21,6 +23,13 @@ OUT_W, OUT_H = 1080, 1920
 #: right/bottom. Keeps clear of TikTok's top bar, right-hand buttons and
 #: bottom caption/sound area (= x 10-156, y 18-240 on a 180x320 canvas).
 SAFE_BOX = (60, 108, 936, 1440)
+LAND_W, LAND_H = 1920, 1080
+#: title-safe box on the 1920x1080 frame (5% margins, broadcast title-safe):
+#: x 16-304, y 9-171 on a 320x180 canvas. Lyric text goes top (y 10-44) or
+#: lower third (y 138-170) - docs/research/cinematic-techniques.md §11.
+SAFE_BOX_LANDSCAPE = (96, 54, 1824, 1026)
+#: integer scales that divide both 1080 and 1920 (full-bleed 9:16 crops)
+_FILL_SCALES = tuple(k for k in range(1, 121) if 1080 % k == 0 and 1920 % k == 0)
 
 
 def _frames_rgb(frames, scale, bg):
@@ -162,6 +171,15 @@ def compose_vertical(canvas: Canvas, caption: str | None = None, *, bg=None,
     out.blit(canvas.upscale(s), ox, oy)
     if not caption:
         return out
+    return _draw_caption(out, caption, ox, oy, s, safe_box, color, outline, shadow,
+                         text_scale, align, valign)
+
+
+def _draw_caption(out, caption, ox, oy, s, safe_box, color, outline, shadow,
+                  text_scale, align, valign):
+    """Pixel-font caption inside ``safe_box``, snapped to the art grid
+    (origin ``ox, oy``, art scale ``s``)."""
+    pal = out.palette
     color = pal.lightest() if color is None else color
     outline = pal.darkest() if outline == "auto" else outline
     x0, y0, x1, y1 = safe_box
@@ -169,17 +187,210 @@ def compose_vertical(canvas: Canvas, caption: str | None = None, *, bg=None,
     box_w = (x1 - x0) - 3 * ts
     _, th = font.measure(caption, ts, max_width=box_w)
     # snap text origin to the art's pixel grid, staying inside the box
-    snap = lambda v: ox + -(-(v - ox) // s) * s  # noqa: E731  (ceil to grid)
+    snap = lambda v, o=ox: o + -(-(v - o) // s) * s  # noqa: E731  (ceil to grid)
+    sy = lambda v: snap(v, oy)  # noqa: E731
     tx = snap(x0 + ts)
     box_w = min(box_w, x1 - 2 * ts - tx)
     if valign == "top":
-        ty = snap(y0 + ts)
+        ty = sy(y0 + ts)
     elif valign == "center":
-        ty = snap((y0 + y1 - th) // 2)
+        ty = sy((y0 + y1 - th) // 2)
     elif valign == "bottom":
-        ty = snap(y1 - 2 * ts - th) - s
+        ty = sy(y1 - 2 * ts - th) - s
     else:
         raise ValueError("valign must be top, center or bottom")
     font.draw_text(out, caption, tx, ty, color, outline=outline, shadow=shadow,
                    align=align, max_width=box_w, scale=ts)
     return out
+
+
+# --------------------------------------------------------------------------
+# 16:9 cinematic master and its derived 9:16
+# --------------------------------------------------------------------------
+def compose_landscape(canvas: Canvas, caption: str | None = None, *, bg=None,
+                      color=None, outline="auto", shadow=None,
+                      text_scale: int | None = None, align: str = "center",
+                      valign: str = "bottom", safe_box=SAFE_BOX_LANDSCAPE) -> Canvas:
+    """Lay a canvas out on an exact 1920x1080 frame (320x180 -> x6, full
+    bleed), optionally with a pixel-font caption inside ``safe_box``
+    (default title-safe; ``valign='bottom'`` = lower-third lyric line).
+    Other sizes are enlarged by the largest integer factor and centred on
+    ``bg`` (default darkest colour). Same caption options as
+    :func:`compose_vertical`. Returns a new Canvas; save with ``scale=1``."""
+    pal = canvas.palette
+    s = min(LAND_W // canvas.w, LAND_H // canvas.h)
+    if s < 1:
+        raise ValueError(f"canvas {canvas.w}x{canvas.h} is larger than {LAND_W}x{LAND_H}")
+    out = Canvas(LAND_W, LAND_H, pal, fill=pal.darkest() if bg is None else bg)
+    ox, oy = (LAND_W - canvas.w * s) // 2, (LAND_H - canvas.h * s) // 2
+    out.blit(canvas.upscale(s), ox, oy)
+    if not caption:
+        return out
+    return _draw_caption(out, caption, ox, oy, s, safe_box, color, outline, shadow,
+                         text_scale, align, valign)
+
+
+def bright_focus(canvas: Canvas, share: float = 0.01) -> tuple[int, int]:
+    """``(x, y)`` centroid of the brightest ``share`` of opaque pixels - the
+    accent light in a moody frame. Used as the default reframe focus."""
+    op = canvas.data != TRANSPARENT
+    if not op.any():
+        return canvas.w // 2, canvas.h // 2
+    L = canvas.palette.lab[:, 0]
+    Lp = np.where(op, L[np.minimum(canvas.data, len(L) - 1)], -1.0)
+    thr = np.quantile(Lp[op], 1 - share)
+    sel = Lp > thr                      # strictly brighter than the bulk ...
+    if not sel.any():
+        sel = Lp >= thr                 # ... unless the top share is one flat colour
+    ys, xs = np.nonzero(sel & op)
+    return int(round(xs.mean())), int(round(ys.mean()))
+
+
+def _dim_lut(pal, amount: float) -> np.ndarray:
+    """Every index -> a darker, desaturated *base* colour (cycling slots are
+    never produced). For the 'extend' background."""
+    from .palette import oklab_to_srgb, srgb_to_oklab
+    cyc = set()
+    for lo, hi in (pal.meta.get("cycle_slots") or {}).values():
+        cyc.update(range(int(lo), int(hi) + 1))
+    base = np.array([i for i in range(len(pal)) if i not in cyc])
+    dark = pal.lab[pal.darkest()]
+    lab = pal.lab.copy()
+    lab[:, 0] = dark[0] + (lab[:, 0] - dark[0]) * (1 - amount)
+    lab[:, 1:] *= 1 - amount / 2
+    lab = srgb_to_oklab(np.clip(np.round(oklab_to_srgb(lab)), 0, 255))
+    d = ((lab[:, None, :] - pal.lab[base][None, :, :]) ** 2).sum(-1)
+    lut = np.arange(256, dtype=np.uint8)
+    lut[:len(pal)] = base[np.argmin(d, 1)]
+    return lut
+
+
+def _edge_colour(data, pal):
+    """Most common opaque colour of a strip (ties -> lowest index)."""
+    v = data[data != TRANSPARENT]
+    if not v.size:
+        return pal.darkest()
+    return int(np.bincount(v, minlength=256).argmax())
+
+
+def _extend_bars(out, canvas, ox, oy, s, dim, edge_rows: int = 8, levels: int = 4):
+    """Fill the bars above/below a letterboxed frame with the scene's edge
+    colour (most common colour of its top/bottom ``edge_rows`` rows: sky,
+    ground) darkening outward in ``levels`` ordered-dithered bands, drawn in
+    art-sized pixels (``s``) so it reads as part of the piece."""
+    from .canvas import MATRICES
+    pal = canvas.palette
+    m = MATRICES["bayer4"]
+    luts = [_dim_lut(pal, dim * k / levels) for k in range(levels + 1)]
+    top = _edge_colour(canvas.data[:edge_rows], pal)
+    bot = _edge_colour(canvas.data[-edge_rows:], pal)
+    nx = -(-OUT_W // s)
+    for c0, y_from, y_to, sign in ((top, oy, 0, -1), (bot, oy + canvas.h * s, OUT_H, 1)):
+        rows = abs(y_to - y_from) // s + 1
+        for r in range(rows):
+            y = y_from + sign * (r + (1 if sign < 0 else 0)) * s
+            ya, yb = (y, y + s) if sign > 0 else (y, y + s)
+            ya, yb = max(ya, 0), min(yb, OUT_H)
+            if ya >= yb:
+                continue
+            f = r / max(rows - 1, 1) * levels
+            for i in range(nx):
+                k = int(min(levels, np.floor(f + m[r % 4, i % 4])))
+                out.data[ya:yb, i * s:(i + 1) * s] = luts[k][c0]
+    # side gutters beside the art: continue each row's edge pixel
+    big = canvas.upscale(s).data
+    out.data[oy:oy + big.shape[0], :ox] = big[:, :1]
+    out.data[oy:oy + big.shape[0], ox + big.shape[1]:] = big[:, -1:]
+
+
+def _crop(canvas, cw, ch, fx, fy):
+    x = int(min(max(fx - cw // 2, 0), canvas.w - cw))
+    y = int(min(max(fy - ch // 2, 0), canvas.h - ch))
+    return canvas.crop(x, y, cw, ch), (x, y)
+
+
+def derive_vertical(canvas: Canvas, mode: str = "reframe", focal_x: int | None = None,
+                    caption: str | None = None, *, focal_y: int | None = None,
+                    fill: bool = True, dim: float = 0.6, bg=None, color=None,
+                    outline="auto", shadow=None, text_scale: int | None = None,
+                    align: str = "center", valign: str | None = None,
+                    safe_box=SAFE_BOX, return_rect: bool = False):
+    """Derive an exact 1080x1920 frame from a 16:9 master (e.g. 320x180).
+
+    Modes:
+        ``'reframe'``   crop a 9:16 window around the focus and enlarge it.
+                        ``fill=True``: 90x160 at x12, full bleed (drops 20
+                        rows, placed by ``focal_y``); ``fill=False``: 108x180
+                        at x10 with 60 px bars top/bottom.
+        ``'letterbox'`` the whole frame at x3 (960x540) centred on ``bg``.
+        ``'extend'``    letterbox, with the bars continuing the scene: its
+                        edge colours (sky above, ground below) darkening
+                        outward by up to ``dim`` (0..1) in dithered bands, so
+                        the 9:16 frame is not ~70% flat black.
+
+    Args:
+        focal_x, focal_y: focus at 1x (default: :func:`bright_focus`, i.e.
+            the accent light). The crop is clamped inside the frame.
+        caption: pixel-font text kept inside ``safe_box`` (TikTok UI safe
+            zone); for letterbox/extend it goes in the band above the art
+            when it fits there (``valign`` default 'bottom' of that band),
+            for reframe at the top of the safe box.
+        return_rect: also return the art rectangle ``(x, y, w, h)`` on the
+            1080x1920 frame (what :mod:`studio.sequence` accepts).
+    Returns:
+        Canvas (1080x1920, same palette), or ``(Canvas, rect)``.
+    """
+    pal = canvas.palette
+    bgc = pal.darkest() if bg is None else bg
+    fx, fy = bright_focus(canvas)
+    fx = fx if focal_x is None else int(focal_x)
+    fy = fy if focal_y is None else int(focal_y)
+    out = Canvas(OUT_W, OUT_H, pal, fill=bgc)
+
+    def reframe(full: bool):
+        if full:
+            for s in _FILL_SCALES:
+                if OUT_H // s <= canvas.h and OUT_W // s <= canvas.w:
+                    cw, ch = OUT_W // s, OUT_H // s
+                    break
+            else:
+                full = False
+        if not full:
+            s = max(1, min(OUT_H // canvas.h, OUT_W // 1))
+            while s > 1 and -(-OUT_W // s) > canvas.w:
+                s -= 1
+            cw, ch = min(canvas.w, -(-OUT_W // s)), min(canvas.h, OUT_H // s)
+        crop, _ = _crop(canvas, cw, ch, fx, fy)
+        big = crop.upscale(s)
+        ox, oy = (OUT_W - cw * s) // 2, (OUT_H - ch * s) // 2
+        return big, ox, oy, s
+
+    if mode == "reframe":
+        big, ox, oy, s = reframe(fill)
+        out.blit(big, ox, oy)
+        rect = (max(ox, 0), max(oy, 0), min(big.w, OUT_W), min(big.h, OUT_H))
+        box, va = safe_box, valign or "top"
+    elif mode in ("letterbox", "extend"):
+        s = min(OUT_W // canvas.w, OUT_H // canvas.h)
+        if s < 1:
+            raise ValueError(f"canvas {canvas.w}x{canvas.h} is larger than {OUT_W}x{OUT_H}")
+        ox, oy = (OUT_W - canvas.w * s) // 2, (OUT_H - canvas.h * s) // 2
+        oy -= oy % 2                                    # even offset for 4:2:0
+        if mode == "extend":
+            _extend_bars(out, canvas, ox, oy, s, dim)
+        out.blit(canvas.upscale(s), ox, oy)
+        rect = (ox, oy, canvas.w * s, canvas.h * s)
+        x0, y0, x1, y1 = safe_box
+        band = (x0, y0, x1, min(y1, oy - s * 2))
+        box, va = (band, valign or "bottom") if band[3] - band[1] >= 60 else (safe_box,
+                                                                              valign or "top")
+    else:
+        raise ValueError("mode must be 'reframe', 'letterbox' or 'extend'")
+    if caption:
+        try:
+            _draw_caption(out, caption, ox, oy, s, box, color, outline, shadow,
+                          text_scale, align, va)
+        except ValueError:
+            _draw_caption(out, caption, ox, oy, s, safe_box, color, outline, shadow,
+                          text_scale, align, "top")
+    return (out, rect) if return_rect else out
