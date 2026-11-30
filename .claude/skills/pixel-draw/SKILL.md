@@ -9,6 +9,17 @@ Output: `works/<YYYY-MM-DD>-<slug>/` with `brief.md`, `scene.py`, `out/` (git-ig
 delivered PNG/MP4. Never rewrite the engine: compose `studio.*` + `studio.parts`.
 API: [references/api-cheatsheet.md](references/api-cheatsheet.md) · Craft: [references/recipes-cheatsheet.md](references/recipes-cheatsheet.md)
 
+## 0. Chế độ tiết kiệm token (MẶC ĐỊNH)
+- Làm **trong phiên chính, không gọi subagent/đội**, không mở `docs/research/` (dùng cheat-sheet).
+- Cảnh điện ảnh (mặc định khi người dùng muốn "đẹp như clip mẫu"): đọc
+  [references/cinematic-cheatsheet.md](references/cinematic-cheatsheet.md) + [references/lessons.md](references/lessons.md);
+  **copy scene.py mẫu gần nhất** rồi sửa.
+- Lặp bằng **số** (`review(frames,'cinematic').summary()`, chạy mỗi lần render) — rẻ. **Chỉ mở ảnh 2 lần**:
+  một lần giữa chừng, một lần cuối, ở cỡ nhỏ (16:9 ×2 ≈ 640×360) + 1 ảnh crop phóng to vùng tâm điểm.
+- Tự phê bình bằng `lessons.md` thay cho người phê bình riêng. Tối đa **2 vòng sửa**.
+- Giao cho người dùng xem bằng mắt — lỗi họ chỉ ra → thêm 1 dòng vào `lessons.md`.
+- Chỉ dùng đội/subagent khi người dùng yêu cầu rõ.
+
 ## 1. Classify (write it at the top of brief.md)
 - **Kind**: `scene` (180×320 vertical, ×6 → 1080×1920) · `sprite` (16/24/32/64 px, transparent) ·
   `post` (scene + space for a caption; the caption itself is added later by make-post).
@@ -40,7 +51,7 @@ API: [references/api-cheatsheet.md](references/api-cheatsheet.md) · Craft: [ref
 - `main()` writes `out/` 1x PNG, `out/frame0_x6.png`, and for loops `out/loop.mp4` (+ `.gif` for sprites).
 - Run: `python3 works/<w>/scene.py`.
 
-## 5. Review → fix (max 3 rounds)
+## 5. Review → fix (max 2 rounds; cinematic: kind='cinematic')
 1. `studio.review` on the 1x art/frames → read its warnings (colour count, palette, orphans, safe
    zone, loop seam, thumbnail legibility) and **open the review sheet PNG with Read and look at it**.
 2. Ask: focal point readable in 1 s at thumbnail size? stray pixels? pillow shading/banding?
