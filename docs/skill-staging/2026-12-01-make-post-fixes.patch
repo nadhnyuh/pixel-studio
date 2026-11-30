@@ -1,0 +1,8 @@
+--- a/.claude/skills/make-post/SKILL.md
++++ b/.claude/skills/make-post/SKILL.md
+@@ -21,3 +21,3 @@
+-   save_mp4(tall, FINAL / "post.mp4", fps=12, scale=6, repeat=R)
++   save_mp4(tall, FINAL / "post.mp4", fps=12, scale=1, repeat=R)   # compose_vertical already returns 1080×1920
+
+ # Ghi chú thêm (thay dòng "imports `scene` from `../scene.py`"):
+ # import đúng file cảnh của bản cuối (scene.py hoặc scene_vN.py ghi trong brief.md status).

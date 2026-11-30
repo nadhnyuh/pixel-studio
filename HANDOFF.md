@@ -40,3 +40,7 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 - Mỗi lỗi người dùng chỉ ra → 1 dòng vào `lessons.md`.
 
 ## Hệ thống (AD v4, 2026-11-30): 4/8 — đạt 2,3,4,8; CHƯA 1,5,6,7. Việc hiệu chỉnh thang chấm (calibration.md) đã BỎ (người dùng chưa có ảnh). Chờ quyết: viết lại cảnh thử v2 bằng parts mới → mục 1/6/7 (đo token thật bằng agent-cost-report).
+
+## Chờ người dùng (ghi tự động 2026-11-30 đêm)
+- Sửa `.claude/skills/make-post/SKILL.md` bị hệ thống chặn: dòng `save_mp4(tall, ..., scale=6)` phải là `scale=1` (compose_vertical đã ra 1080×1920) và nói rõ import đúng file cảnh cuối (scene.py hay scene_vN.py). Bản vá: `docs/skill-staging/2026-12-01-make-post-fixes.patch` (mô tả, chưa dạng diff chuẩn). Cũng chưa áp: 1 dòng lessons về 'một tông màu' (bài học dựa trên so cặp của người dùng).
+- Mục 1 đã chạy đầu-cuối: make-post render 17.7 s cho 8 s clip; 2 lỗi skill nói trên.
