@@ -408,7 +408,7 @@ def _load_master(work, crop=False):
     from pathlib import Path
     from PIL import Image
     from studio.palette import Palette, rgb_to_hex
-    f = Path(__file__).resolve().parents[1] / "works" / work / "final" / "master.png"
+    f = Path(__file__).resolve().parent / "fixtures" / f"{work}-master.png"
     a = np.array(Image.open(f).convert("RGB"))
     a = a[70:250] if crop else a
     cols, inv = np.unique(a.reshape(-1, 3), axis=0, return_inverse=True)
