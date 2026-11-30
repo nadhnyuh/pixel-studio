@@ -5,6 +5,7 @@ Ngày: 2026-11-29 · Trạng thái: chờ duyệt
 ## 1. Mục đích (vì sao)
 Người dùng muốn một hệ thống **làm content hình ảnh để kiếm tiền, ít rủi ro bản quyền**:
 - Chữ trên hình và caption: **tiếng Anh** (khán giả quốc tế).
+- Khung chuẩn: **ngang 16:9 (320×180, ×6 = 1920×1080)**, xuất thêm bản dọc 9:16. Phong cách đích: cảnh pixel điện ảnh, tông màu chủ đạo + 1 nguồn sáng nhấn (người dùng chốt 2026-11-30, theo clip mẫu; xem docs/research/reference-study.md).
 - Đưa gợi ý chữ ("cảnh kiểu Ghibli: đồi cỏ, nhà đỏ") hoặc một ảnh tham chiếu → ra tranh pixel art đẹp, nhìn là hiểu ngay.
 - Dùng tranh đó làm content TikTok (ảnh hoặc video lặp, tuỳ trend), khung chữ kiểu "how it feels…".
 - Kiếm tiền theo 2 hướng: **(1)** kênh TikTok với nhân vật/thế giới riêng; **(2)** bán bộ asset pixel (sprite, tileset, nền lặp, wallpaper) trên itch.io/Gumroad.
