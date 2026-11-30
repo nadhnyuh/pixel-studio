@@ -96,3 +96,14 @@ Lỗi / chỗ skill mơ hồ hoặc sai (ghi, không sửa skill):
 - Điều kiện đầu vào "work đã qua pixel-draw review": skill không kiểm tra. Work này final/review.txt ghi AD 6.5/10 (<8), brief ghi "người dùng quyết"; skill vẫn cho chạy. Cần rule rõ: dừng khi chưa qua review hay chỉ cảnh thử.
 - Bước 7 nói commit cover/PNG và MP4 nếu <~5 MB; không nói có commit loop_16x9.mp4 (đã có trong git) không.
 - Lệnh `--final` của scene_v2 vẫn ghi lại loop_16x9.mp4 trong final/, nên make_post và scene_v2 có thể cùng ghi một file; không có quy ước.
+
+## v3 — scene_v3.py (đổi hướng theo critique/v4.md + calibration), bắt đầu 19:56 UTC 2026-11-30
+Đã đọc: critique/v4, calibration, docs/references sun/depth/water-reflection/person-in-snow, lessons, cheatsheets. final/ cũ chuyển vào final/v1, final/v2 (make_post.py trong v2 import scene_v2 theo đường dẫn cũ, cần sửa nếu chạy lại).
+Đổi: (1) người ngồi cuối cầu tàu x164 (~14px, lamp 50px; bóng đổ trái trên sàn, viền sáng key_1/key_2 phía đèn, khăn acc_0 phấp phới); (2) trăng khối 4 sắc + 4 đám mây khối (lạnh) + đèn ấm; (3) trời 7 bậc, nước gradient + gợn; (4) halo_off không đồng tâm 4 dải lệch tâm, streak2 dài 78px đứt quãng; (5) 4 cụm lau lean khác nhau, đá tiền cảnh có texture.
+round 1: before v2 (8 warn/0 fail, values .181 2/5, thumb .070, colors 15, p99 .62, motion 2.2%, band 3, depth PASS, dark 81%) → after dựng lần đầu (12 warn/0 fail, values .302 3/5, thumb .086, colors 18, p99 .63, motion 1.7%, band 14, depth WARN, dark 48.5%): warn tăng nhưng values/thumb/colors tốt hơn.
+round 2: before 12 warn → after 10 warn/0 fail (bỏ khối tối reflection(), trời/nước tối hơn ở chân trời → dark_share PASS, depth PASS; moon tối hơn để đèn vẫn là sáng nhất; halo trăng 2 vòng; values .302, thumb .083, colors 17, p99 .63, motion 1.5%, band 18, straight_band 3).
+round 3: before 10 warn → thử sky/nước bằng gradient nhiễu (không dither chu kỳ): banding 18→10 nhưng orphans FAIL .026, specks/elbows WARN, values .263 → 11 warn/1 fail = KHÔNG cải thiện, DỪNG, hoàn nguyên về vòng 2.
+Thử truyền focal= cho review: sinh thêm FAIL thumbnail (hộp 110×62 mostly tối) → bỏ, dùng auto focal như v2 để số so sánh được.
+Số cuối v3: seam 0, 10 warn/0 fail: orphans 1.9%, silhouette 1.17, values .302 (3/5), thumbnail .083, banding 18, flicker 1, p99 .63, colors 17, motion 1.5%, straight_band 3. PASS: depth, dark_share, light_sources 1, target_rings 0, outshine 0, hue .98.
+Yếu thật: người nhỏ/tối, đọc ở thumbnail kém; values/p99 vẫn <ngưỡng; chuyển động 1.5% (<2%); banding dither quanh trăng/mây; halo đèn hơi hình khối; trăng + mây halo hơi "đốm"; họ màu mới chỉ lạnh + 1 ấm (palette không có ấm trung); đá tiền cảnh vẫn mảng tối lớn.
+Đề xuất toolsmith: `fx.grad_irregular` (gradient dọc không chu kỳ, không sinh orphan), `parts.figure.seated(c,x,y,facing,rim_side)`, `parts.sky.moon(c,cx,cy,r)` + `clouds.block_cloud`, `fx.halo_off` (dải lệch tâm), `fx.streak_broken`; review: cho phép `focal=` nhiều hộp/mask thay vì hộp lớn.
