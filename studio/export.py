@@ -207,6 +207,48 @@ def _draw_caption(out, caption, ox, oy, s, safe_box, color, outline, shadow,
 # --------------------------------------------------------------------------
 # 16:9 cinematic master and its derived 9:16
 # --------------------------------------------------------------------------
+#: master format: a square world, 320x320 at 1x [reference-study §8]
+MASTER_SIZE = 320
+#: the two crops of a square master at 1x: (w, h)
+MASTER_CROPS = {"16x9": (320, 180), "9x16": (180, 320)}
+
+
+def crop_master(master: Canvas, aspect: str = "16x9", focal=None) -> Canvas:
+    """Crop a square master (320x320) to the 16:9 strip (320x180, rows
+    70-250) or the 9:16 column (180x320, cols 70-250) at 1x.
+
+    Args:
+        aspect: ``'16x9'`` or ``'9x16'``.
+        focal: optional ``(x, y)`` (or an int: y for 16x9, x for 9x16) to
+            centre the crop on instead of the middle; clamped inside. Keep
+            the focal light and text in the central 180x180 so both crops
+            work without it.
+    Returns a new Canvas; ``x6`` gives exactly 1920x1080 / 1080x1920.
+    """
+    if aspect not in MASTER_CROPS:
+        raise ValueError("aspect must be '16x9' or '9x16'")
+    cw, ch = MASTER_CROPS[aspect]
+    W, H = master.w, master.h
+    if aspect == "16x9":
+        # scale the strip to the master width when it is not 320 wide
+        cw, ch = W, min(H, round(W * 9 / 16))
+    else:
+        cw, ch = min(W, round(H * 9 / 16)), H
+    cx, cy = (W // 2, H // 2)
+    if focal is not None:
+        if isinstance(focal, (int, np.integer)):
+            cx, cy = (cx, int(focal)) if aspect == "16x9" else (int(focal), cy)
+        else:
+            cx, cy = int(focal[0]), int(focal[1])
+    x = int(min(max(cx - cw // 2, 0), W - cw))
+    y = int(min(max(cy - ch // 2, 0), H - ch))
+    return master.crop(x, y, cw, ch)
+
+
+def _is_square(c: Canvas) -> bool:
+    return abs(c.w - c.h) <= max(c.w, c.h) * 0.05
+
+
 def compose_landscape(canvas: Canvas, caption: str | None = None, *, bg=None,
                       color=None, outline="auto", shadow=None,
                       text_scale: int | None = None, align: str = "center",
@@ -216,7 +258,11 @@ def compose_landscape(canvas: Canvas, caption: str | None = None, *, bg=None,
     (default title-safe; ``valign='bottom'`` = lower-third lyric line).
     Other sizes are enlarged by the largest integer factor and centred on
     ``bg`` (default darkest colour). Same caption options as
-    :func:`compose_vertical`. Returns a new Canvas; save with ``scale=1``."""
+    :func:`compose_vertical`. A square master is first cut with
+    :func:`crop_master` (``'16x9'``). Returns a new Canvas; save with
+    ``scale=1``."""
+    if _is_square(canvas):
+        canvas = crop_master(canvas, "16x9")
     pal = canvas.palette
     s = min(LAND_W // canvas.w, LAND_H // canvas.h)
     if s < 1:
@@ -315,7 +361,10 @@ def derive_vertical(canvas: Canvas, mode: str = "reframe", focal_x: int | None =
                     outline="auto", shadow=None, text_scale: int | None = None,
                     align: str = "center", valign: str | None = None,
                     safe_box=SAFE_BOX, return_rect: bool = False):
-    """Derive an exact 1080x1920 frame from a 16:9 master (e.g. 320x180).
+    """Derive an exact 1080x1920 frame from a 16:9 frame (e.g. 320x180) or
+    a square master (320x320: cut with :func:`crop_master` ``'9x16'`` and
+    enlarged x6, full bleed; ``mode`` is then ignored, ``focal_x`` moves the
+    column).
 
     Modes:
         ``'reframe'``   crop a 9:16 window around the focus and enlarge it.
@@ -342,6 +391,17 @@ def derive_vertical(canvas: Canvas, mode: str = "reframe", focal_x: int | None =
     """
     pal = canvas.palette
     bgc = pal.darkest() if bg is None else bg
+    if _is_square(canvas):
+        col = crop_master(canvas, "9x16", focal_x)
+        s = min(OUT_W // col.w, OUT_H // col.h)
+        out = Canvas(OUT_W, OUT_H, pal, fill=bgc)
+        ox, oy = (OUT_W - col.w * s) // 2, (OUT_H - col.h * s) // 2
+        out.blit(col.upscale(s), ox, oy)
+        if caption:
+            _draw_caption(out, caption, ox, oy, s, safe_box, color, outline, shadow,
+                          text_scale, align, valign or "center")
+        rect = (ox, oy, col.w * s, col.h * s)
+        return (out, rect) if return_rect else out
     fx, fy = bright_focus(canvas)
     fx = fx if focal_x is None else int(focal_x)
     fy = fy if focal_y is None else int(focal_y)

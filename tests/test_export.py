@@ -156,3 +156,27 @@ def test_derive_vertical_caption_in_safe_box(pal):
         assert bx0 <= x0 and x1 < bx1 and by0 <= y0 and y1 < by1, mode
         if mode != "reframe":
             assert y1 < 690                              # above the art band
+
+
+def test_crop_master_and_square_derivations(pal):
+    from studio.export import crop_master
+    m = Canvas(320, 320, pal, fill="night_1")
+    m.rect(70, 70, 180, 180, "night_2")                  # the shared central square
+    m.px(160, 160, "cream")
+    h = crop_master(m, "16x9")
+    v = crop_master(m, "9x16")
+    assert (h.w, h.h) == (320, 180) and (v.w, v.h) == (180, 320)
+    assert (h.data == m.data[70:250]).all() and (v.data == m.data[:, 70:250]).all()
+    assert (crop_master(m, "16x9", focal=(0, 0)).data == m.data[:180]).all()
+    assert (crop_master(m, "9x16", focal=400).data == m.data[:, 140:]).all()
+    L = compose_landscape(m)
+    assert (L.w, L.h) == (1920, 1080) and (L.data == h.upscale(6).data).all()
+    V = derive_vertical(m)
+    assert (V.w, V.h) == (1080, 1920) and (V.data == v.upscale(6).data).all()
+    Vc = derive_vertical(m, caption="stay")
+    ys, xs = np.nonzero(Vc.data != V.data)
+    x0, y0, x1, y1 = SAFE_BOX
+    assert xs.min() >= x0 and xs.max() < x1 and ys.min() >= y0 and ys.max() < y1
+    import pytest
+    with pytest.raises(ValueError):
+        crop_master(m, "4x3")
