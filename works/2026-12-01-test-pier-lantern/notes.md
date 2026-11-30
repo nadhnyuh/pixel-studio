@@ -40,3 +40,10 @@ seam 0; dark 86%; accent 1 nguồn, 0.36% diện tích, L .73; floor .118; hue 0
 Số cuối: seam 0; motion ~1.9-2.0% (sát ngưỡng); dark 77%; colors 15 (cần 20); orphans 1.9% WARN; values .24 WARN; thumbnail .083 WARN; p99 .74 PASS; accent 1 nguồn PASS.
 Yếu: thuyền buồm nổi bật quá, thân thuyền/trụ cầu chìm vào tối, halo hơi hình tim, màu còn ít.
 Thiếu: parts mặc định màu tên house -> nên auto-map theo palette (ramp mat_/acc_); review orphan chưa miễn dither của reflection/fog.
+
+## v3 — sửa theo critique/v1.md (AD 6/10), 3 vòng
+1. Phản chiếu: bỏ `reflection(lights=)` (đèn cao 50px -> phản chiếu rơi cách 110px). Tự vẽ `streak()` 1 vệt liền từ chân trụ (205,174) xuống 58px, rộng 9->1, sáng nhất sát nguồn, lệch ripple sin + khuyết ngẫu nhiên. Sheen nước phản chiếu TRƯỚC khi vẽ đèn (không lặp lại đèn). Quầng: irregularity .35 -> .07, soft .25, 5 bậc, r28 (hết hình tim). Buồm: amb_7/amb_5 + viền ấm 1px phía đèn (sail_rim).
+2. Chiều sâu: đồi xa amb_3 (nhạt/lạnh hơn), đồi gần amb_2, sương dày .8 ở chân đồi, đá tiền cảnh lớn + cọc + lau trong khung 16:9. Nước giữa tối hơn (amb_1) để mid < back. Sky horizon lên amb_3 khiến dark 49% -> chỉnh lại 71%.
+3. Motion 1.35% -> 2.5% (sheen ripple 5, sương nước x1.5 tốc độ, 22 đom đóm). review truyền `layers=` rect (hậu cảnh = dải đồi y110-160 master) -> depth PASS L .25/.23/.17.
+Số cuối: seam 0, dark 71%, motion 2.5%, light_sources 1, depth PASS. Còn WARN: orphans 1.6%, values .18, thumbnail .086, colors 15.
+Yếu: phản chiếu streak hơi cứng/ít màu, nước giữa vẫn phẳng, sheen có dải xám sáng ngang (band) ở y~230, lan can cọc phản chiếu như hàng rào, 15 màu.

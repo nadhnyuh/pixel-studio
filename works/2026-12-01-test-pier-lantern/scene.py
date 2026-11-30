@@ -29,12 +29,12 @@ def hills(c):
     far = HOR - 22 - 10 * np.sin(xs / 41.0 + 1) - 6 * np.sin(xs / 17.0 + 3) - 4 * np.sin(xs / 7.3)
     near = HOR - 9 - 6 * np.sin(xs / 29.0 + 4) - 3 * np.sin(xs / 11.0)
     for x in range(W):
-        c.rect(x, int(far[x]), 1, HOR - int(far[x]), "amb_2")
-        c.rect(x, int(near[x]), 1, HOR - int(near[x]), "amb_1")
-        if x % 2 == 0: c.px(x, int(far[x]), "amb_3")   # faint top edge
+        c.rect(x, int(far[x]), 1, HOR - int(far[x]), "amb_3")
+        c.rect(x, int(near[x]), 1, HOR - int(near[x]), "amb_2")
+        if x % 2 == 0: c.px(x, int(far[x]), "amb_4")   # faint top edge
 
 PIERC = {"top": "mat_3", "plank": "mat_1", "joint": "mat_0", "post": "mat_0", "rim": "mat_2"}
-BOATC = {"hull": "mat_1", "inner": "mat_0", "rim": "mat_3", "mast": "mat_0", "sail": "fog_2", "sail_shade": "fog_0"}
+BOATC = {"hull": "mat_1", "inner": "mat_0", "rim": "mat_3", "mast": "mat_0", "sail": "amb_7", "sail_shade": "amb_5"}
 
 def pier(c):
     P.pier(c, 150, 319, 168, post_gap=14, depth=28, deck=5, seed=4, colors=PIERC)
@@ -50,15 +50,36 @@ def boat(c, t):
     P.sailboat(c, 96, 178, w=34, mast_h=34, facing=1, t=t, period=4.0, bob=1, colors=BOATC)
     P.rowboat(c, 138, 182, w=18, facing=-1, t=t, period=4.0, bob=1, colors=BOATC)
 
+def sail_rim(c):
+    # 1px warm rim on the lamp side of the sail (lamp is to the right) so it is lit, not a second light
+    sail = [PAL.index("amb_7"), PAL.index("amb_5")]
+    d = c.data
+    for y in range(120, 180):
+        xs = np.nonzero(np.isin(d[y, 60:130], sail))[0]
+        if len(xs): c.px(60 + int(xs.max()), y, "acc_0")
+        if len(xs) > 2: c.px(60 + int(xs.min()), y, "fog_0")
+
+def streak(c, t):
+    """One continuous warm column from the post foot, brightest at the source, narrowing and cooling, <=58px."""
+    cols = ["acc_1", "acc_1", "acc_0", "acc_0", "key_0", "amb_6", "amb_5", "amb_4"]
+    for k in range(0, 58):
+        y = 174 + k
+        sh = int(round(1.6 * np.sin(2 * np.pi * (k / 11.0 + t / 4.0))))
+        wd = max(1, int(round(9 - k / 7.5)))
+        col = cols[min(len(cols) - 1, k // 8)]
+        for dx in range(-(wd // 2), wd - wd // 2):
+            if k > 14 and ((dx * 7 + k * 3 + (k // 3)) % 5 == 0): continue     # ripple gaps, no regular stripes
+            c.px(205 + sh + dx, y, col)
+
 def scene(t):
     c = Canvas(W, H, PAL, fill="amb_0")
-    c.dither_gradient((0, 0, W, HOR), ["amb_0", "amb_1", "amb_2", "amb_3"], "v", width=0.6)
+    c.dither_gradient((0, 0, W, HOR), ["amb_0", "amb_0", "amb_1", "amb_2", "amb_3"], "v", width=0.6)
     for x, y, ph, k in STARS:
         tw = (int(t * 1.5) + ph) % 3
         c.px(x, y, "amb_8" if (k == 0 and tw) else "amb_6" if k < 2 else "amb_5")
     hills(c)
     c.rect(0, HOR, W, H - HOR, "amb_1")
-    c.dither_gradient((0, HOR, W, H - HOR), ["amb_2", "amb_1", "amb_0"], "v", width=0.6)
+    c.dither_gradient((0, HOR, W, H - HOR), ["amb_1", "amb_1", "amb_0"], "v", width=0.6)
     # distant harbour lights across the water (dim, cool, not competing)
     for x in (24, 41, 262, 289):
         c.px(x, HOR - 12, "amb_6"); 
@@ -72,25 +93,24 @@ def scene(t):
             for q in (0, 1):
                 c.px((x0 + dx) % 320, yy + q, "amb_3" if q == 0 else "amb_2")
     boat(c, t); pier(c)
+    reflection(c, (0, HOR + 6, W, 80), HOR + 6, ripple=(5, 6), t=t, period=4.0, darken_map=DARK, strength=0.6, fade=0.6, seed=5, dither=None)
+    sail_rim(c)
     # foreground: mooring post + rope on a rock, lower-left, upright, grounded
-    c.polygon([(0, 262), (22, 252), (58, 256), (84, 268), (84, 320), (0, 320)], "mat_0")
+    c.polygon([(0, 236), (20, 226), (52, 232), (96, 252), (110, 280), (110, 320), (0, 320)], "mat_0")
     for x in range(2, 80, 3): c.px(x, 258 + (x * 7) % 9, "mat_1")
-    c.rect(36, 214, 7, 42, "mat_0"); c.rect(36, 214, 1, 42, "mat_2"); c.rect(35, 212, 9, 3, "mat_1"); c.rect(35, 212, 9, 1, "mat_3")
-    R.reeds(c, 4, 34, 258, seed=3, density=.5, h=(14, 30), lean=3, t=t, period=4.0, heads=.4, colors={"stalk": "mat_1", "stalk_far": "mat_0", "head": "mat_2", "tip": "mat_3"})
+    c.rect(58, 196, 7, 42, "mat_0"); c.rect(58, 196, 1, 42, "mat_2"); c.rect(57, 194, 9, 3, "mat_1"); c.rect(57, 194, 9, 1, "mat_3")
+    R.reeds(c, 4, 40, 236, seed=3, density=.5, h=(14, 30), lean=3, t=t, period=4.0, heads=.4, colors={"stalk": "mat_1", "stalk_far": "mat_0", "head": "mat_2", "tip": "mat_3"})
     # lamp light (flicker tiny)
     fl = 1.0 + 0.04 * wave(t, 2.0, 0.3)
-    light_pool(c, LAMP[0], LAMP[1], 30 * fl, KEY, steps=4, soft=0.8, shape="irregular", seed=3, irregularity=.35, falloff="quad", strength=1.0, protect=("acc_1", "acc_2", "acc_0"))
-    light_pool(c, LAMP[0], 169, 30, KEY, steps=3, squash=0.2, soft=0.8, strength=1.0, falloff="quad", protect=("acc_1", "acc_2", "acc_0"))
+    light_pool(c, LAMP[0], LAMP[1], 28 * fl, KEY, steps=5, soft=0.25, shape="irregular", seed=3, irregularity=.07, falloff="quad", strength=1.0, protect=("acc_1", "acc_2", "acc_0"))
+    light_pool(c, LAMP[0], 169, 22, KEY, steps=3, squash=0.25, soft=0.3, strength=1.0, falloff="quad", protect=("acc_1", "acc_2", "acc_0"))
+    streak(c, t)
     WX.moths(c, LAMP, radius=20, n=10, seed=2, t=t, period=4.0, colors={"near": "acc_2", "far": "acc_0", "wing": "acc_1"})
     WX.fireflies(c, (20, 190, 130, 60), n=14, seed=5, t=t, period=4.0, colors={"on": "acc_1", "dim": "acc_0"})
+    WX.fireflies(c, (20, 190, 280, 60), n=22, seed=8, t=t, period=4.0, colors={"on": "acc_1", "dim": "acc_0"})
     WX.fireflies(c, (170, 60, 140, 60), n=8, seed=6, t=t, period=4.0, colors={"on": "acc_1", "dim": "acc_0"})
-    # reflection of lantern + pier
-    reflection(c, (0, HOR + 6, W, H - HOR - 6), HOR + 6, ripple=(2, 9), t=t, period=4.0, darken_map=DARK,
-               lights=[LAMP], light_radius=14, stretch=1.25, dashes=(3, 1), fade=0.55, strength=0.9, seed=3)
-    # soft sheen of the far shore / boat on the water (dim)
-    reflection(c, (0, HOR + 6, W, 80), HOR + 6, ripple=(3, 6), t=t, period=4.0, darken_map=DARK, strength=0.7, fade=0.5, seed=5, dither=None)
-    fog_layer(c, (HOR + 20, HOR + 70), FOG, density=0.4, profile='top', wisps=0.8, wisp_scale=40, offset=-t / 8.0 * 640, seed=9, dither='bayer2', soft=0.3)
-    fog_layer(c, (HOR - 14, HOR + 6), FOG, density=0.55, profile="bottom", wisps=0.6, offset=t / 8.0 * 320, seed=2)
+    fog_layer(c, (HOR + 20, HOR + 70), FOG, density=0.6, profile='top', wisps=0.8, wisp_scale=40, offset=-t / 8.0 * 960, seed=9, dither='bayer2', soft=0.3)
+    fog_layer(c, (HOR - 14, HOR + 6), FOG, density=0.8, profile="bottom", wisps=0.6, offset=t / 8.0 * 320, seed=2)
     vignette(c, DARK, strength=0.5, inner=0.7)
     return c
 
@@ -106,7 +126,7 @@ if __name__ == "__main__":
     cr = [crop_master(f, "16x9") for f in frames]
     fxm = np.zeros((H, W), bool); fxm[HOR - 14:] = True      # water + fog band are FX-dithered
     fxm = crop_master(Canvas(W, H, PAL, fill="amb_0"), "16x9").data * 0 + fxm[70:250]
-    rep = review(cr, "cinematic", mood="night")
+    rep = review(cr, "cinematic", mood="night", layers=((0, 40, 320, 50), (0, 95, 320, 45), (0, 140, 320, 40)))
     print(rep.summary())
     if final:
         FINAL.mkdir(exist_ok=True)
