@@ -47,3 +47,14 @@ if __name__ == "__main__":
     save_png(frames[0], OUT / "art_1x.png"); save_png(frames[0], OUT / "frame0_x6.png", scale=6)
     save_mp4(frames, OUT / "loop.mp4", scale=6)
 ```
+
+## Cinematic toolkit (16:9 / square masters) — see README + docs/briefs/2026-11-30-cinematic-round1.md
+| Need | API |
+|---|---|
+| Mood palette (24–32 colours, ramps amb_/key_/acc_/fog_/mat_) | `load_palette('mood-night-blue-snow')` … `list_palettes()` |
+| Light LUTs | `studio.fx`: `light_ramp(pal,n,key='key')`, `dark_ramp`, `fog_ramp`, `palette_lut`, `ramp_lut` |
+| Light & atmosphere | `light_pool(c,cx,cy,r,ramp,steps,soft,squash)`, `cone`, `god_rays`, `rim_light`, `vignette`, `fog_layer`, `depth_fog`, `reflection(c,region,axis_y,ripple,...)` |
+| Colour cycling | `add_cycle_slots(pal,{name:[cols]})` → `(pal2,slots)`; `CycleSpec`, `paint_phase`, `paint_path`, `render_cycled`, `check_loop`. Blend LUTs never touch cycle slots |
+| Crops | `export.crop_master(m,'16x9'\|'9x16',focal)`; `compose_landscape` (1920×1080); `derive_vertical(c,mode='reframe'\|'letterbox'\|'extend')` |
+| Review | `review(frames,'cinematic',mood=None\|'night'\|'day')`, `cinematic_stats()` — reference-study §2 targets |
+| Lyric edit | `studio.sequence`: `Scene`, `Sequence(..., preset='lyric-edit')`, `render(seq, out_16x9, out_9x16, beat_times)`, `beat_grid(bpm,...)`, `beats_from_audio` |
