@@ -107,3 +107,10 @@ Thử truyền focal= cho review: sinh thêm FAIL thumbnail (hộp 110×62 mostl
 Số cuối v3: seam 0, 10 warn/0 fail: orphans 1.9%, silhouette 1.17, values .302 (3/5), thumbnail .083, banding 18, flicker 1, p99 .63, colors 17, motion 1.5%, straight_band 3. PASS: depth, dark_share, light_sources 1, target_rings 0, outshine 0, hue .98.
 Yếu thật: người nhỏ/tối, đọc ở thumbnail kém; values/p99 vẫn <ngưỡng; chuyển động 1.5% (<2%); banding dither quanh trăng/mây; halo đèn hơi hình khối; trăng + mây halo hơi "đốm"; họ màu mới chỉ lạnh + 1 ấm (palette không có ấm trung); đá tiền cảnh vẫn mảng tối lớn.
 Đề xuất toolsmith: `fx.grad_irregular` (gradient dọc không chu kỳ, không sinh orphan), `parts.figure.seated(c,x,y,facing,rim_side)`, `parts.sky.moon(c,cx,cy,r)` + `clouds.block_cloud`, `fx.halo_off` (dải lệch tâm), `fx.streak_broken`; review: cho phép `focal=` nhiều hộp/mask thay vì hộp lớn.
+
+## v4 — scene_v4.py (theo critique/v5.md; final/ = v4, v1-v3 trong final/v1..v3)
+round 1: before v3 (10 warn/0 fail, values .302, thumb .083, p99 .63, motion 1.5%, band 18, straight_band 3) → after người vào nón đèn x190 (~19px, rim ấm, khăn, bóng), lau cong, halo nhỏ + dither, streak 56px hẹp: 10 warn, values .275, thumb .077, p99 .62, motion 1.55%, band 16, straight 1 (cải thiện nhẹ).
+round 2: before 10 warn → after 9 warn (lõi halo acc lớn hơn, fireflies 22, moths 9, ripple nhanh hơn): values .302, thumb .081, motion 1.7%, band 15, straight 1.
+round 3: before 9 warn → after 8 warn/0 fail (sương nước trôi x2, sao nháy period 2): motion ≥2% PASS. Thử fog density .4 và sao dày .008 → orphans FAIL 2.0% → hoàn nguyên.
+Số cuối: seam 0, 20 pass/8 warn/0 fail: orphans 1.9%, silhouette 1.17, values .302 (3/5), thumb .081, banding 15, p99 .63, colors 17, straight_band 1. depth PASS, motion PASS, mp4 1.0MB.
+Yếu thật: người vẫn đọc như khối xám nhỏ ở 1× dù có rim/khăn; silhouette 1.17 không đổi; p99 <.65; halo vẫn hơi "đốm".
