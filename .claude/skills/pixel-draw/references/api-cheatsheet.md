@@ -69,3 +69,13 @@ if __name__ == "__main__":
 | Crops | `export.crop_master(m,'16x9'\|'9x16',focal)`; `compose_landscape` (1920×1080); `derive_vertical(c,mode='reframe'\|'letterbox'\|'extend')` |
 | Review | `review(frames,'cinematic',mood=None\|'night'\|'day')`, `cinematic_stats()` — reference-study §2 targets |
 | Lyric edit | `studio.sequence`: `Scene`, `Sequence(..., preset='lyric-edit')`, `render(seq, out_16x9, out_9x16, beat_times)`, `beat_grid(bpm,...)`, `beats_from_audio` |
+| `palette.lch_hex(L,C,h)` | OKLCh -> '#rrggbb', gamut-fitted (was copied in neon-alley/snow-lamp/cloud-sea) |
+| `palette.palette_from_lch(name,[(n,L,C,h)...],ramps=None,meta=None)` | Palette from an OKLCh recipe |
+| `parts.land.ridge_profile(x0,x1,[(x,y)..],rough,seed)` | jagged ridge top-y per column (midpoint displacement); `hill_profile` is the smooth one |
+| `fx.quantise_rows(field,levels,sharp=2.6)` | level field -> palette indices with 1px horizontal-stripe band edges (no checker) |
+| `fx.halo_bands(c,cx,cy,[(r,col)..],scale=1,warp=1,seed,mask)` | solid angle-warped concentric glow, only lights; `scale` = flicker |
+| `fx.edge_rim(c,xs,y,light_x,[(max_dist,col)..])` | 1px top-edge rim graded by distance to the lamp |
+| `fx.light_streak(c,x,y0,colors,length,t=,period=,width=,...)` | hand-built lamp reflection column on water, loops with t |
+| `export.phone_sheet(c,path,crops=None)` | phone-size check PNG: 16:9 + 9:16 crops + squint thumbs |
+| `parts.props.contact_shadow(c,x,y,w)` / `floor_boards(c,y,x0,x1,step,length,rows)` | floor shadow line / sparse plank dashes |
+| `parts.props.winged_coin(c,x,y,r,wing_up)` / `wallet(c,x,y)` | flying gold coin with wings / empty open wallet |

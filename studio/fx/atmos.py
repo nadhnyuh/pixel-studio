@@ -199,3 +199,22 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
             col = rm.level(lvl)[col]
         canvas.data[y, xs[keep]] = col[keep]
     return canvas
+
+
+def light_streak(canvas, x: int, y0: int, colors, length: int = 58, *, t: float = 0.0,
+                 period: float = 4.0, width: int = 9, shrink: float = 7.5, wobble: float = 1.6,
+                 wave_len: float = 11.0, seg: int = 8, gaps: bool = True):
+    """Hand-built water reflection of a lamp: one continuous column from
+    ``(x, y0)`` down, brightest at the source, narrowing (``width`` - k/``shrink``)
+    and cooling through ``colors`` (one per ``seg`` rows). Sways +-``wobble`` px
+    with ``t/period`` (loops) and has irregular ripple gaps below row 14.
+    Draws only (no palette ramps); returns the canvas."""
+    for k in range(length):
+        sh = int(round(wobble * math.sin(2 * math.pi * (k / wave_len + t / period))))
+        wd = max(1, int(round(width - k / shrink)))
+        col = colors[min(len(colors) - 1, k // seg)]
+        for dx in range(-(wd // 2), wd - wd // 2):
+            if gaps and k > 14 and ((dx * 7 + k * 3 + (k // 3)) % 5 == 0):
+                continue
+            canvas.px(x + sh + dx, y0 + k, col)
+    return canvas

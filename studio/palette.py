@@ -250,6 +250,23 @@ def _gamut_fit(L, C, h):
     return _lch_to_lab(L, lo, h)
 
 
+def lch_hex(L: float, C: float, h: float) -> str:
+    """OKLCh -> '#rrggbb', chroma reduced until the colour fits sRGB."""
+    rgb = np.clip(np.round(oklab_to_srgb(_gamut_fit(L, C, h))), 0, 255).astype(int)
+    return rgb_to_hex(rgb)
+
+
+def palette_from_lch(name: str, spec, ramps=None, meta=None) -> "Palette":
+    """Build a Palette from ``[(colour_name, L, C, h_deg), ...]`` (OKLCh recipe).
+
+    ``ramps`` = optional ``{ramp: [colour names]}``; ``meta`` = extra dict."""
+    spec = list(spec)
+    m = dict(meta or {})
+    if ramps:
+        m["ramps"] = {k: list(v) for k, v in ramps.items()}
+    return Palette(name, [lch_hex(L, C, h) for _, L, C, h in spec], [s[0] for s in spec], m)
+
+
 def _toward(h, target, amount):
     """Rotate hue ``h`` toward ``target`` by ``amount`` degrees (no overshoot)."""
     diff = (target - h + 180.0) % 360.0 - 180.0

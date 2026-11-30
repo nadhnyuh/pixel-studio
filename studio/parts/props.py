@@ -88,3 +88,60 @@ def lamp_post(c, x: int, ground_y: int, h: int = 32, arm: int = 0, colors=None,
     if lit:
         c.px(hx, top + 1, col["glass"])
     return c
+
+
+FLOOR = {"board": "skin_1", "shadow": "skin_1"}
+COIN = {"rim": "orange", "face": "sun_2", "mark": "sun_1", "wing": "cream", "wing_shade": "sky_3"}
+WALLET = {"body": "wood_1", "inside": "wood_0", "fold": "wood_2", "edge": "wood_2",
+          "shadow": "skin_1"}
+
+
+def contact_shadow(c, x: int, y: int, w: int, color="skin_1"):
+    """1px dark line under an object so it sits on the floor: ``w`` px wide
+    from ``x`` at row ``y`` (the row just below the object's lowest row)."""
+    c.rect(x, y, w, 1, color)
+    return c
+
+
+def floor_boards(c, y: int, x0: int = 0, x1: int | None = None, step: int = 11,
+                 length: int = 6, rows: int = 2, colors=None):
+    """Sparse plank dashes on a floor (rows from ``y`` + 6): a ``length`` dash
+    every ``step`` px, staggered by ``x % 3``. Fill the floor colour first."""
+    col = _merge(FLOOR, colors)
+    x1 = c.w if x1 is None else x1
+    for x in range(x0 + 3, x1, step):
+        for r in range(rows):
+            c.rect(x + 2 * r, y + 6 + (x % 3) + 4 * r, length, 1, col["board"])
+    return c
+
+
+def winged_coin(c, x: int, y: int, r: int = 3, wing_up: bool = True, colors=None):
+    """Gold coin (centre ``x, y``, radius ``r``) with two little wings; r>=3
+    gets a stamped line. ``wing_up`` is the flap pose (alternate per coin)."""
+    col = _merge(COIN, colors)
+    c.circle(x, y, r, col["rim"], fill=True)
+    o = 1 if r > 2 else 0
+    c.circle(x - o, y - o, max(r - 1, 1), col["face"], fill=True)
+    if r >= 3:
+        c.rect(x - 1, y - 1, 1, 3, col["mark"])
+    c.px(x - r + 1, y - r + 1, col["mark"])
+    dy = -1 if wing_up else 1
+    for s in (-1, 1):
+        wx = x + s * (r + 1)
+        c.px(wx, y, col["wing"]).px(wx + s, y + dy, col["wing"]).px(wx + 2 * s, y + dy, col["wing"])
+        if r >= 3:
+            c.px(wx + s, y + 2 * dy, col["wing_shade"])
+    return c
+
+
+def wallet(c, x: int, y: int, colors=None):
+    """Open empty bifold wallet lying flat: left edge ``x``, bottom row ``y``
+    (22x6 px) with a contact shadow below it."""
+    col = _merge(WALLET, colors)
+    c.polygon([(x + 2, y - 5), (x + 20, y - 5), (x + 22, y), (x, y)], col["body"])
+    c.polygon([(x + 4, y - 4), (x + 10, y - 4), (x + 10, y - 1), (x + 3, y - 1)], col["inside"])
+    c.polygon([(x + 12, y - 4), (x + 18, y - 4), (x + 19, y - 1), (x + 12, y - 1)], col["inside"])
+    c.rect(x + 11, y - 5, 1, 5, col["fold"])
+    c.rect(x + 2, y - 5, 19, 1, col["edge"])
+    c.rect(x - 1, y + 1, 24, 1, col["shadow"])
+    return c

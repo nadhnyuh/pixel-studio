@@ -284,3 +284,57 @@ def vignette(canvas, ramp_map, strength: float = 1.0, steps: int | None = None, 
     f = _curve(u, falloff) * strength
     return apply_field(canvas, f, ramp_map, steps, dither=dither, soft=soft,
                        mask=mask, protect=protect)
+
+
+def quantise_rows(field, levels, sharp: float = 2.6) -> np.ndarray:
+    """Continuous level field (0..len(levels)-1) -> ``levels[k]`` values with
+    horizontal 1px-stripe transitions between bands (hard bands, no checker).
+    ``levels`` = palette indices; returns an int array shaped like ``field``."""
+    stripe = np.array([0.72, 0.28, 0.5, 0.88])
+    field = np.asarray(field, float)
+    base = np.floor(field)
+    frac = np.clip((field - base - 0.5) * sharp + 0.5, 0, 1)
+    yy = np.arange(field.shape[0])[:, None]
+    k = np.clip(base + (frac > stripe[yy % 4]), 0, len(levels) - 1).astype(int)
+    return np.asarray(levels)[k]
+
+
+def halo_bands(canvas, cx: float, cy: float, bands, scale: float = 1.0, *, warp: float = 1.0,
+               seed: int = 0, mask=None):
+    """Solid concentric glow (no dither, no checker): ``bands`` = ``[(radius,
+    colour), ...]`` (any order). Radius is warped by angle noise (+-~7%*warp,
+    anti-bullseye) and multiplied by ``scale`` (flicker). A band only paints
+    pixels darker than itself, so it lights and never dims. Returns canvas."""
+    h, w = canvas.data.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    dx, dy = xx - cx + 0.5, yy - cy + 0.5
+    th = np.arctan2(dy, dx)
+    p = (seed * 1.7) % 6.283
+    wob = 1 + warp * (.07 * np.sin(3 * th + 1.0 + p) + .05 * np.sin(5 * th + 2.0 + p)
+                      + .03 * np.sin(9 * th + p))
+    rr = np.hypot(dx, dy) / (wob * scale)
+    lab = canvas.palette.lab[:, 0]
+    ok = canvas.data != TRANSPARENT
+    if mask is not None:
+        ok &= np.asarray(mask, bool)
+    for rad, col in sorted(bands, key=lambda b: -b[0]):
+        i = canvas._c(col)
+        m = ok & (rr < rad) & (lab[np.minimum(canvas.data, len(lab) - 1)] < lab[i])
+        canvas.data[m] = i
+    return canvas
+
+
+def edge_rim(canvas, xs, y: int, light_x: float, steps, ) -> np.ndarray:
+    """Distance-graded 1px rim along a horizontal top edge: for each column
+    ``x`` in ``xs`` paint ``colour`` of the first ``(max_dist, colour)`` in
+    ``steps`` (sorted by distance) with ``|x - light_x| < max_dist``; farther
+    columns are untouched. Returns the bool list of painted columns."""
+    steps = sorted(steps)
+    done = []
+    for x in xs:
+        d = abs(x - light_x)
+        col = next((c for m_, c in steps if d < m_), None)
+        if col is not None:
+            canvas.px(int(x), int(y), col)
+        done.append(col is not None)
+    return np.array(done, bool)
