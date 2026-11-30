@@ -59,6 +59,30 @@ def sail_rim(c):
         if len(xs): c.px(60 + int(xs.max()), y, "acc_0")
         if len(xs) > 2: c.px(60 + int(xs.min()), y, "fog_0")
 
+def halo(c, fl):
+    """Solid 5-band glow, radius warped +-2px by angle noise (no checker): cream core, key-yellow, dim warm, cool sky-blue rim."""
+    yy, xx = np.mgrid[0:H, 0:W]
+    dx, dy = xx - LAMP[0] + 0.5, yy - LAMP[1] + 0.5
+    r = np.hypot(dx, dy); th = np.arctan2(dy, dx)
+    warp = 1 + .07 * np.sin(3 * th + 1.0) + .05 * np.sin(5 * th + 2.0) + .03 * np.sin(9 * th)
+    rr = r / (warp * fl)
+    bands = [(6, "key_3"), (10, "key_2"), (14, "key_1"), (18, "amb_6"), (22, "amb_5")]
+    Lab = PAL.lab[:, 0]
+    for rad, name in reversed(bands):
+        m = (rr < rad) & (Lab[c.data] < Lab[PAL.index(name)])
+        c.data[m] = PAL.index(name)
+
+def rims(c):
+    """1px warm rim on the lamp-facing top edges of deck, crate, rail (lamp at x~205, light falls off with distance)."""
+    for x in range(160, 320):
+        d = abs(x - 205)
+        col = "acc_0" if d < 26 else "key_1" if d < 60 else None
+        if col: c.px(x, 168, col)
+    for x0, x1, y, col in ((228, 241, 157, "acc_0"), (256, 265, 163, "key_2")):
+        for x in range(x0, x1 + 1): c.px(x, y, col)
+    c.rect(228, 158, 1, 9, "key_1")                    # lamp-side edge of crate
+    c.rect(290, 150, 1, 18, "key_0")
+
 def streak(c, t):
     """One continuous warm column from the post foot, brightest at the source, narrowing and cooling, <=58px."""
     cols = ["acc_1", "acc_1", "acc_0", "acc_0", "key_0", "amb_6", "amb_5", "amb_4"]
@@ -92,8 +116,14 @@ def scene(t):
             yy = y0 + int(2 * np.sin(dx / 6.0 + i))
             for q in (0, 1):
                 c.px((x0 + dx) % 320, yy + q, "amb_3" if q == 0 else "amb_2")
-    boat(c, t); pier(c)
-    reflection(c, (0, HOR + 6, W, 80), HOR + 6, ripple=(5, 6), t=t, period=4.0, darken_map=DARK, strength=0.6, fade=0.6, seed=5, dither=None)
+    boat(c, t); pier(c); rims(c)
+    cone = np.zeros((80, W), bool)
+    for k in range(80):
+        hw = 20 + int(k * 0.5) + int(3 * np.sin(k * 1.7) + 2 * np.sin(k * 0.6)); cone[k, 205 - hw:205 + hw] = True
+    ysy, xsx = np.mgrid[0:80, 0:W]
+    cone &= ~((xsx + ysy * 3) % 11 == 0)                          # break the shimmer up
+    full = np.zeros((H, W), bool); full[HOR + 6:HOR + 86] = cone
+    reflection(c, (0, HOR + 6, W, 80), HOR + 6, ripple=(7, 5), t=t, period=4.0, darken_map=DARK, strength=0.85, fade=0.6, seed=5, dither=None, mask=full)
     sail_rim(c)
     # foreground: mooring post + rope on a rock, lower-left, upright, grounded
     c.polygon([(0, 236), (20, 226), (52, 232), (96, 252), (110, 280), (110, 320), (0, 320)], "mat_0")
@@ -102,15 +132,15 @@ def scene(t):
     R.reeds(c, 4, 40, 236, seed=3, density=.5, h=(14, 30), lean=3, t=t, period=4.0, heads=.4, colors={"stalk": "mat_1", "stalk_far": "mat_0", "head": "mat_2", "tip": "mat_3"})
     # lamp light (flicker tiny)
     fl = 1.0 + 0.04 * wave(t, 2.0, 0.3)
-    light_pool(c, LAMP[0], LAMP[1], 28 * fl, KEY, steps=5, soft=0.25, shape="irregular", seed=3, irregularity=.07, falloff="quad", strength=1.0, protect=("acc_1", "acc_2", "acc_0"))
+    halo(c, fl)
     light_pool(c, LAMP[0], 169, 22, KEY, steps=3, squash=0.25, soft=0.3, strength=1.0, falloff="quad", protect=("acc_1", "acc_2", "acc_0"))
     streak(c, t)
     WX.moths(c, LAMP, radius=20, n=10, seed=2, t=t, period=4.0, colors={"near": "acc_2", "far": "acc_0", "wing": "acc_1"})
     WX.fireflies(c, (20, 190, 130, 60), n=14, seed=5, t=t, period=4.0, colors={"on": "acc_1", "dim": "acc_0"})
-    WX.fireflies(c, (20, 190, 280, 60), n=22, seed=8, t=t, period=4.0, colors={"on": "acc_1", "dim": "acc_0"})
+    WX.fireflies(c, (20, 190, 280, 60), n=34, seed=8, t=t, period=4.0, colors={"on": "acc_1", "dim": "acc_0"})
     WX.fireflies(c, (170, 60, 140, 60), n=8, seed=6, t=t, period=4.0, colors={"on": "acc_1", "dim": "acc_0"})
-    fog_layer(c, (HOR + 20, HOR + 70), FOG, density=0.6, profile='top', wisps=0.8, wisp_scale=40, offset=-t / 8.0 * 960, seed=9, dither='bayer2', soft=0.3)
-    fog_layer(c, (HOR - 14, HOR + 6), FOG, density=0.8, profile="bottom", wisps=0.6, offset=t / 8.0 * 320, seed=2)
+    fog_layer(c, (HOR + 20, HOR + 70), FOG, density=0.4, profile='top', wisps=0.8, wisp_scale=40, offset=-t / 8.0 * 960, seed=9, dither='bayer2', soft=0.3)
+    fog_layer(c, (HOR - 14, HOR + 6), FOG, density=0.55, profile="bottom", wisps=0.6, offset=t / 8.0 * 320, seed=2)
     vignette(c, DARK, strength=0.5, inner=0.7)
     return c
 

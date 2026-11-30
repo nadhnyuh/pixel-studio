@@ -47,3 +47,10 @@ Thiếu: parts mặc định màu tên house -> nên auto-map theo palette (ramp
 3. Motion 1.35% -> 2.5% (sheen ripple 5, sương nước x1.5 tốc độ, 22 đom đóm). review truyền `layers=` rect (hậu cảnh = dải đồi y110-160 master) -> depth PASS L .25/.23/.17.
 Số cuối: seam 0, dark 71%, motion 2.5%, light_sources 1, depth PASS. Còn WARN: orphans 1.6%, values .18, thumbnail .086, colors 15.
 Yếu: phản chiếu streak hơi cứng/ít màu, nước giữa vẫn phẳng, sheen có dải xám sáng ngang (band) ở y~230, lan can cọc phản chiếu như hàng rào, 15 màu.
+
+## v4 (vòng cuối) — sửa theo critique/v2.md (AD 6.5/10)
+1. Quầng: bỏ light_pool halo (irregular vẫn ra đĩa), tự vẽ `halo()` 5 bậc đặc (kem key_3 / key_2 / key_1 / lạnh amb_6 / amb_5), bán kính méo ±2px theo góc (sin 3/5/9), không dither, chỉ làm sáng không làm tối nền. target_rings 1 PASS.
+2. Dải xám: sheen chỉ trong nón dưới đèn (mask, rộng dần, viền rung ±3px, khuyết lỗ), sương chân đồi .8 -> .55 (nguyên nhân dải ngang). Bóng cọc: giờ chỉ vài cọc trong nón và bị ripple 7px làm lệch/đứt; chưa vẽ lại pier với cọc dài ngắn khác nhau (vẫn đều ở thân cọc thật).
+3. Rim ấm: `rims()` viền 1px mặt sàn x160-320 (acc_0 gần đèn -> key_1 xa), đỉnh thùng/lan can, cạnh thùng phía đèn.
+Số cuối: seam 0, motion 2.4%, light_sources 1, target_rings 1, depth PASS (.084), colors 17 (từ 15), dark 77%. Còn WARN: values .24 (vẫn 2/5 theo check), thumbnail .074 (tụt từ .086), key_value p99 .62, orphans 1.7%, silhouette 2.1.
+Yếu thật: values/thumbnail chưa đạt (không thêm được bậc giữa mà không gây dải ngang), halo hơi giống bản đồ đường đồng mức/có góc cạnh, cọc sàn vẫn đều, p99 giảm vì halo nhỏ.
