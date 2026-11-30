@@ -1,0 +1,103 @@
+{
+ "name": "mood-red-noir",
+ "author": "Pixel Studio (original)",
+ "license": "CC0-1.0 (original work of this repository; free to use)",
+ "source": "studio/fx/moods.py from docs/research/reference-study.md §4 recipe 4",
+ "mood": "night",
+ "use": "near-black neutral + one red (noir)",
+ "notes": "ramps dark->light; ambient owns >=80% of chroma, accent 0.2-1% of the frame",
+ "ramps": {
+  "ambient": [
+   "amb_0",
+   "amb_1",
+   "amb_2",
+   "amb_3",
+   "amb_4",
+   "amb_5",
+   "amb_6",
+   "amb_7",
+   "amb_8"
+  ],
+  "key": [
+   "key_0",
+   "key_1",
+   "key_2",
+   "key_3",
+   "key_4",
+   "key_5",
+   "key_6"
+  ],
+  "accent": [
+   "key_3",
+   "key_5",
+   "key_6"
+  ],
+  "fog": [
+   "fog_0",
+   "fog_1",
+   "fog_2",
+   "fog_3"
+  ],
+  "material": [
+   "mat_0",
+   "mat_1",
+   "mat_2",
+   "mat_3",
+   "mat_4"
+  ]
+ },
+ "colors": [
+  "#040305",
+  "#060408",
+  "#08060c",
+  "#0c080f",
+  "#110a13",
+  "#1c1019",
+  "#28171f",
+  "#362027",
+  "#442a30",
+  "#301014",
+  "#52181d",
+  "#721e22",
+  "#79191b",
+  "#912123",
+  "#c2181d",
+  "#ef5b36",
+  "#322c2f",
+  "#4c4649",
+  "#686164",
+  "#857e81",
+  "#090708",
+  "#201c1e",
+  "#3a3436",
+  "#554e50",
+  "#706b6b"
+ ],
+ "names": [
+  "amb_0",
+  "amb_1",
+  "amb_2",
+  "amb_3",
+  "amb_4",
+  "amb_5",
+  "amb_6",
+  "amb_7",
+  "amb_8",
+  "key_0",
+  "key_1",
+  "key_2",
+  "key_3",
+  "key_4",
+  "key_5",
+  "key_6",
+  "fog_0",
+  "fog_1",
+  "fog_2",
+  "fog_3",
+  "mat_0",
+  "mat_1",
+  "mat_2",
+  "mat_3",
+  "mat_4"
+ ]
+}

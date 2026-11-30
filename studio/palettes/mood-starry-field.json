@@ -1,0 +1,99 @@
+{
+ "name": "mood-starry-field",
+ "author": "Pixel Studio (original)",
+ "license": "CC0-1.0 (original work of this repository; free to use)",
+ "source": "studio/fx/moods.py from docs/research/reference-study.md §4 recipe 3",
+ "mood": "night",
+ "use": "saturated night sky, stars, field silhouette",
+ "notes": "ramps dark->light; ambient owns >=80% of chroma, accent 0.2-1% of the frame",
+ "ramps": {
+  "ambient": [
+   "amb_0",
+   "amb_1",
+   "amb_2",
+   "amb_3",
+   "amb_4",
+   "amb_5",
+   "amb_6",
+   "amb_7",
+   "amb_8"
+  ],
+  "key": [
+   "key_0",
+   "key_1",
+   "key_2",
+   "key_3",
+   "key_4",
+   "key_5"
+  ],
+  "accent": [
+   "key_4",
+   "key_5"
+  ],
+  "fog": [
+   "fog_0",
+   "fog_1",
+   "fog_2",
+   "fog_3"
+  ],
+  "material": [
+   "mat_0",
+   "mat_1",
+   "mat_2",
+   "mat_3",
+   "mat_4"
+  ]
+ },
+ "colors": [
+  "#030309",
+  "#020410",
+  "#010418",
+  "#010933",
+  "#010f51",
+  "#01186b",
+  "#022187",
+  "#022da2",
+  "#013abd",
+  "#2a354b",
+  "#4e6896",
+  "#7490bd",
+  "#9bb5dd",
+  "#4cd1ee",
+  "#e6f4fe",
+  "#202d49",
+  "#394765",
+  "#536383",
+  "#7080a1",
+  "#000207",
+  "#021221",
+  "#0f2a3a",
+  "#294551",
+  "#4a6067"
+ ],
+ "names": [
+  "amb_0",
+  "amb_1",
+  "amb_2",
+  "amb_3",
+  "amb_4",
+  "amb_5",
+  "amb_6",
+  "amb_7",
+  "amb_8",
+  "key_0",
+  "key_1",
+  "key_2",
+  "key_3",
+  "key_4",
+  "key_5",
+  "fog_0",
+  "fog_1",
+  "fog_2",
+  "fog_3",
+  "mat_0",
+  "mat_1",
+  "mat_2",
+  "mat_3",
+  "mat_4"
+ ]
+}

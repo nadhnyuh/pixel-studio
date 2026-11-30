@@ -255,3 +255,35 @@ def test_render_cycled_is_seamless_and_checks_period(pal):
         check_loop([CycleSpec.slots(slots["rain"], 7)], 96)
     with pytest.raises(ValueError):
         render_cycled(c, [CycleSpec.slots(slots["rain"], 7)], 8, 12)
+
+
+# ---------------------------------------------------------------- mood palettes
+def test_mood_palettes_match_builder_and_budget():
+    import json
+    from studio.fx import ramps_of
+    from studio.fx.moods import MOODS, build_mood
+    from studio.palette import PALETTE_DIR, load_palette
+    assert len(MOODS) >= 9
+    for n in MOODS:
+        on_disk = json.loads((PALETTE_DIR / f"mood-{n}.json").read_text())
+        assert on_disk == build_mood(n), f"regenerate: python3 -m studio.fx.moods ({n})"
+        p = load_palette(f"mood-{n}")
+        assert 24 <= len(p) <= 40
+        r = ramps_of(p)
+        assert {"ambient", "key", "accent", "fog", "material"} <= set(r)
+        L = p.lab[:, 0]
+        for v in r.values():
+            assert (np.diff(L[v]) > -1e-6).all()                  # dark -> light
+        assert len(set(p.colors)) == len(p)
+        assert p.meta["mood"] in ("night", "day")
+
+
+def test_mood_light_ramp_turns_ambient_warm(pal):
+    from studio.palette import load_palette
+    p = load_palette("mood-night-blue-snow")
+    c = Canvas(40, 20, p, fill="amb_4")
+    light_pool(c, 20, 10, 12, light_ramp(p, 3, key="key"), steps=3, dither=None)
+    centre = p.lab[c.data[10, 20]]
+    assert centre[0] > p.lab[p["amb_4"], 0]
+    hue = np.degrees(np.arctan2(centre[2], centre[1])) % 360
+    assert 20 <= hue <= 110                                        # warm, lamp-coloured
