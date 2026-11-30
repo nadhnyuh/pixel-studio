@@ -40,7 +40,7 @@ from studio.ipguard import check, assert_postable
 | irregular glow | `light_pool(..., shape='irregular', seed=, irregularity=.3)` (anti bullseye); `fx.radial_irregular(w,h,cx,cy,r,falloff,squash,seed,irregularity)` |
 | lamp-only reflection | `reflection(..., lights=[(x,y)], light_radius=8)` reflects only bright px near each light (default `bright_only` .6) |
 | review FX specks | `review.fx_speck_mask(canvas)`: lone px >=0.18 L brighter than all neighbours are auto-exempt from `orphans` (non-sprite), no `mask=` needed |
-| review from file | `review("x.png\|gif\|mp4", kind, scale=None, palette=None)` and `review.load_review_input(path, scale=None, palette=None)` → Canvas (PNG) or list (GIF/MP4): reduces an upscaled export to 1x (auto-detects integer scale, samples block centres); PNG keeps exact colours, MP4 (lossy) snaps to `palette` or a merged palette. Needs ffmpeg for video |
+| review from file | `review("x.png\|gif\|mp4", kind, scale=None, palette=None)` and `review.load_review_input(path, scale=None, palette=None)` → Canvas (PNG) or list (GIF/MP4): reduces an upscaled export to 1x (auto-detects integer scale, samples block centres); PNG keeps exact colours, MP4 (lossy) snaps to `palette` or a merged palette. Needs ffmpeg for video. MP4 frames repeated by a uniform factor (12 fps art in 24 fps video) are collapsed so motion matches the source frames |
 | IP | `check(text)` → `[Hit]`; `assert_postable(text)` raises `IPGuardError`; CLI `python3 -m studio.ipguard FILE` |
 
 Skeleton:

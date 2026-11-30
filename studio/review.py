@@ -476,7 +476,24 @@ def load_review_input(path, scale: int | None = None, palette=None):
         if a is not None:
             cv.data[a < 128] = TRANSPARENT
         frames.append(cv)
+    if lossy:
+        frames = _undo_frame_repeat(frames)
     return frames if (lossy or len(frames) > 1) else frames[0]
+
+
+def _undo_frame_repeat(frames, max_rep: int = 4):
+    """Video exported at a higher fps than the art (12 fps art in a 24 fps MP4)
+    repeats every frame d times; keep one per run so motion is measured per
+    source frame. Only a uniform factor d in 2..max_rep is undone (every
+    block of d frames identical), so genuine holds are left alone."""
+    n = len(frames)
+    for d in range(max_rep, 1, -1):
+        if n < 2 * d or n % d:
+            continue
+        if all(np.array_equal(frames[i].data, frames[i - i % d].data) for i in range(n)):
+            return frames[::d]
+    return frames
+
 
 def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
            text=None, mask=None, bg: str | None = None, max_colors: int | None = None,

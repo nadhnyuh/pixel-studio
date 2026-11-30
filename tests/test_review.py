@@ -502,6 +502,26 @@ def test_review_accepts_mp4_path(pal, tmp_path):
     assert rep.size == (64, 48) and rep.frames >= 4
 
 
+def test_mp4_duplicate_frames_do_not_dilute_motion(pal, tmp_path):
+    import shutil
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("no ffmpeg")
+    from studio.export import save_mp4
+    from studio.review import cinematic_stats, load_review_input
+    frames = [clean_scene(pal, 64, 48) for _ in range(6)]
+    for i, f in enumerate(frames):
+        for dx in range(5):
+            f.px(4 + i * 3 + dx, 10, "red")
+    m = {}
+    for vfps in (12, 24):
+        p = tmp_path / f"v{vfps}.mp4"
+        save_mp4(frames, p, fps=12, video_fps=vfps, scale=6, repeat=1)
+        fr = load_review_input(p, palette=pal)
+        m[vfps] = cinematic_stats(fr)["motion"]
+        assert len(fr) == 6
+    assert m[12] > 0 and m[12] == m[24]
+
+
 def test_review_path_errors(tmp_path):
     with pytest.raises(FileNotFoundError):
         review(tmp_path / "missing.png")
