@@ -45,3 +45,4 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 ## Chờ người dùng (ghi tự động 2026-11-30 đêm)
 - Sửa `.claude/skills/make-post/SKILL.md` bị hệ thống chặn: dòng `save_mp4(tall, ..., scale=6)` phải là `scale=1` (compose_vertical đã ra 1080×1920) và nói rõ import đúng file cảnh cuối (scene.py hay scene_vN.py). Bản vá: `docs/skill-staging/2026-12-01-make-post-fixes.patch` (mô tả, chưa dạng diff chuẩn). Cũng chưa áp: 1 dòng lessons về 'một tông màu' (bài học dựa trên so cặp của người dùng).
 - Mục 1 đã chạy đầu-cuối: make-post render 17.7 s cho 8 s clip; 2 lỗi skill nói trên.
+- **Mục 7 (AD v7: hệ thống 7/8)**: cảnh thử v6 đạt 7/10, cần ≥8. Đã hết lượt tự quyết. Nguyên nhân gốc theo AD: bố cục trong brief khoá trần điểm (tâm điểm nhỏ ~24px, dải giá trị hẹp) và chưa có thước định nghĩa mức 8. Chọn: (A) chấp nhận 7/8, sang dự án thật, đặt cỡ tâm điểm + dải giá trị ngay trong brief; (B) người dùng so thêm vài cặp để định nghĩa mức 8 rồi chạy 1 lượt nữa.
