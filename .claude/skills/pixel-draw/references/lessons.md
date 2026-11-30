@@ -35,3 +35,5 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 - **Không chừa chỗ chữ** hoặc chữ đè vùng rối/sáng → chừa dải tối phẳng trước khi vẽ.
 - Bản 9:16: nhân vật lọt vào vùng caption TikTok / đáy chết → nâng nhân vật, có neo tối ở đáy.
 - Chuyển động quá ít (<2% px) → thêm hạt sáng hơn/nhiều hơn.
+- Nhân vật **ghép từ hộp chữ nhật** (đầu vuông rộng bằng vai, không cổ/chân) → đọc là hộp thư/robot dù đúng chỗ, có rim; đầu tròn hẹp hơn vai, khe cổ 1px, vai xuôi, chân/tay tách khối (pier-lantern v4).
+- Motion đo trên frames 12 fps PASS nhưng MP4 24 fps giữ mỗi frame 2 lần → `review(path)` ra motion/2 (2.64%→1.33%) → chỉ báo số đo trên file final (pier-lantern v4).
