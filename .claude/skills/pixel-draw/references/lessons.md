@@ -37,3 +37,6 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 - Chuyển động quá ít (<2% px) → thêm hạt sáng hơn/nhiều hơn.
 - Nhân vật **ghép từ hộp chữ nhật** (đầu vuông rộng bằng vai, không cổ/chân) → đọc là hộp thư/robot dù đúng chỗ, có rim; đầu tròn hẹp hơn vai, khe cổ 1px, vai xuôi, chân/tay tách khối (pier-lantern v4).
 - Motion đo trên frames 12 fps PASS nhưng MP4 24 fps giữ mỗi frame 2 lần → `review(path)` ra motion/2 (2.64%→1.33%) → chỉ báo số đo trên file final (pier-lantern v4).
+- Thay người bằng `parts.figure` nhưng giữ màu cũ (áo mat_3/mat_4 xám, khăn bị che) → đúng dáng vẫn đọc tượng đá; đổi `colors` cùng lúc: áo 1 họ màu có hue, khăn acc ≥2×3px phía đèn (pier-lantern v5).
+- Vòng sửa chỉ làm 1/3 lỗi nặng của phê bình trước → điểm đứng yên; mỗi vòng sửa đủ 3 lỗi nặng, ghi đã sửa lỗi nào trong notes (pier-lantern v5).
+- Hộp `figures=` cho review gồm cả cần câu/đồ cầm tay → figure_readable đo cả nền (fill/head sai); hộp chỉ ôm thân người (pier-lantern v5).
