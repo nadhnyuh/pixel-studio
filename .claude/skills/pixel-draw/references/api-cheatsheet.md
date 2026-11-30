@@ -1,7 +1,7 @@
 # API cheat-sheet (studio/)
 
 Full docs: `README.md`, module docstrings (`python3 -c "import studio.canvas as m; help(m)"`).
-Lines marked *(teammate)* are planned APIs being built in parallel: check the real signature
+All APIs below exist; if in doubt check the real signature
 with `help()` before use.
 
 ```python
@@ -27,8 +27,8 @@ from studio.ipguard import check, assert_postable
 | export | `save_png(c, path, scale=6)`; `save_gif(frames, path, fps=12, scale=4)`; `save_mp4(frames, path, fps=12, scale=6, repeat=2)` (24 fps container) |
 | 9:16 | `compose_vertical(c, "caption" or None, valign="top")` → exact 1080×1920 Canvas, caption kept in `SAFE_BOX` (60,108)-(936,1440); save with `scale=1` |
 | parts | `from studio.parts import clouds, sky, ...` — list: `python3 -c "import pkgutil,studio.parts as p;print([m.name for m in pkgutil.iter_modules(p.__path__)])"`. Pattern: `clouds.cumulus(c, x, y_base, w, h, seed=, t=, period=, colors={...})` |
-| image → pixel *(teammate)* | `studio.convert`: crop to ratio → k-means in OKLab → snap to palette → cleanup; returns a Canvas draft |
-| review *(teammate)* | `studio.review`: checks (colours, palette, orphans, safe zone, seam, thumbnail) + review-sheet PNG (1x, phone-thumbnail, palette swatches). Open the sheet with Read |
+| image → pixel | `convert(img, width, height=None, palette=None, k=16, outline=None, dither=False, seed=0, *, limit=None)` → Canvas draft (good for background masses; repaint focal subject by hand/parts). Video: `fit_palette(images, k)` once, pass as `palette=`. Baseline: `naive_convert`. ~3 s per 120×213 frame |
+| review | `review(canvas_or_frames, kind='scene'\|'sprite'\|'post', *, palette, focal, text, mask, max_colors)` → Report (`.ok`, `.summary()`, `.warnings`, `.failures`); `review_sheet(canvas, path, *, report, compare, source)` → PNG; open it with Read. Thresholds uncalibrated: warnings are hints, judge by eye |
 | IP | `check(text)` → `[Hit]`; `assert_postable(text)` raises `IPGuardError`; CLI `python3 -m studio.ipguard FILE` |
 
 Skeleton:
