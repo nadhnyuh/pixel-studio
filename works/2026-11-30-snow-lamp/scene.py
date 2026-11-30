@@ -31,11 +31,11 @@ from studio.palette import Palette, _gamut_fit, oklab_to_srgb, rgb_to_hex, srgb_
 W = H = 320
 FPS, NF = 12, 96
 HORIZON = 188
-LAMP = (208, 127)            # centre of the lantern glass
+LAMP = (200, 127)            # centre of the lantern glass
 BASE_Y = 228                 # pole foot
-POOL = (208, 229)
-BENCH = (160, 196, 226)      # x0, x1, foot row
-FIG = (150, 208)             # figure centre x, feet row
+POOL = (200, 229)
+BENCH = (150, 186, 226)      # x0, x1, foot row
+FIG = (138, 208)             # figure centre x, feet row
 WIP = HERE / "wip"
 FINAL = HERE / "final"
 
@@ -49,11 +49,13 @@ SPEC = [
     ("n9", .320, .050, 252), ("n10", .370, .048, 249), ("n11", .430, .046, 246),
     ("n12", .500, .043, 243), ("n13", .580, .040, 240),
     ("hh0", .265, .040, 292), ("hh1", .310, .036, 335), ("hh2", .380, .045, 38),
-    ("w0", .450, .030, 318), ("w1", .550, .050, 62), ("w2", .660, .068, 74),
-    ("w3", .790, .072, 86),
+    ("w0", .450, .024, 310), ("w1", .550, .050, 62), ("w2", .660, .068, 74),
+    ("w3", .790, .125, 82),
     ("a0", .500, .110, 48), ("a1", .640, .140, 60), ("a2", .800, .150, 82),
     ("a3", .940, .060, 95),
     ("b0", .240, .030, 40), ("b1", .330, .045, 52),
+    ("v0", .200, .040, 279), ("v1", .240, .042, 278), ("v2", .280, .042, 277),
+    ("v3", .320, .040, 276),
 ]
 
 
@@ -194,10 +196,18 @@ def build():
     for i, (y0, col) in enumerate(bands):
         y1 = bands[i + 1][0] if i + 1 < len(bands) else HORIZON
         d[y0:y1] = BASE[col]
-        if i:
+        if i:                                      # broken 1-px strata at each seam
             prev = BASE[bands[i - 1][1]]
-            d[y0 + 2] = prev                       # sliver of the band above
-            d[y0 - 3] = BASE[col]                  # sliver of this band above the seam
+            for yo, colr in ((2, prev), (-3, BASE[col]), (-6, BASE[col])):
+                x = int(rng.integers(0, 20))
+                while x < W:
+                    ln = int(rng.integers(8, 40 if yo != -6 else 18))
+                    if not (140 <= y0 + yo <= 176):          # keep the lyric band quiet
+                        d[y0 + yo, x:x + ln] = colr
+                    else:
+                        xs_ = [q for q in range(x, min(W, x + ln)) if not 96 <= q <= 224]
+                        d[y0 + yo, xs_] = colr
+                    x += ln + int(rng.integers(6, 30 if yo != -6 else 70))
     # --- far plane: low roofs + fine treeline, lighter toward the sky
     far = np.zeros((H, W), bool)
     for hx, hw, hh in ((30, 26, 8), (236, 22, 7), (290, 18, 10)):
@@ -241,7 +251,7 @@ def build():
 
     # footprints: alternating dents along a curve, sized by depth
     def bez(s):
-        p = [(118, 324), (138, 262), (146, 232), (150, 210)]
+        p = [(104, 324), (124, 262), (134, 232), (138, 210)]
         u = 1 - s
         return (u ** 3 * p[0][0] + 3 * u * u * s * p[1][0] + 3 * u * s * s * p[2][0] + s ** 3 * p[3][0],
                 u ** 3 * p[0][1] + 3 * u * u * s * p[1][1] + 3 * u * s * s * p[2][1] + s ** 3 * p[3][1])
@@ -268,18 +278,23 @@ def build():
     ground_level = np.where(g & dent, np.maximum(ground_level - 2, 0), ground_level)
     ground_level = np.where(g & rimm & ~dent, np.minimum(ground_level + 2, 13), ground_level)
     d[g] = np.array(NR)[ground_level[g]]
+    # lee sides of drifts and the insides of footprints take violet shadow
+    VR = [BASE[f"v{i}"] for i in range(4)]
+    vl = L_OF[VR]
+    lee_m = g & ((shade < 0) | dent) & (L_OF[d] >= 0.19) & (L_OF[d] <= 0.34)
+    d[lee_m] = np.array(VR)[np.abs(L_OF[d[lee_m]][:, None] - vl[None, :]).argmin(1)]
     depth[g] = np.where(yy[g] > 250, 3, 2)
     ground = g.copy()
 
     # fog band on the far plane / far ground
     fog_rm = RampMap([nshift_lut(1), nshift_lut(2)])
     fog_layer(c, (176, 197), fog_rm, density=0.9, profile="center", edge_amp=1.5,
-              edge_wave=64, wisps=0.5, wisp_scale=50, seed=3,
+              edge_wave=64, wisps=0.5, wisp_scale=50, seed=3, soft=0.35,
               mask=(depth <= 2) & (yy >= 176))
 
     # --- mid trees (behind lamp), pruned out of the quiet text zone
     def quiet(x, y):
-        return (100 <= x <= 214 and 92 <= y <= 186) or math.hypot(x - LAMP[0], y - LAMP[1]) < 26
+        return (100 <= x <= 206 and 92 <= y <= 186) or math.hypot(x - LAMP[0], y - LAMP[1]) < 26
 
     mid_wood = np.zeros((H, W), bool)
     mid_snow = np.zeros((H, W), bool)
@@ -446,7 +461,8 @@ def build():
     # sky-glow rim on the inner edge of trunks (the lit side faces the lamp)
     rim = near_wood & ~np.roll(near_wood, 1, 1) & (xx > 200) & (yy > 60) & (yy < 250)
     rim |= near_wood & ~np.roll(near_wood, -1, 1) & (xx < 120) & (yy > 60) & (yy < 250)
-    d[rim] = BASE["n2"]
+    dist = np.hypot(xx - LAMP[0], yy - LAMP[1])
+    d[rim] = np.where(dist[rim] < 120, BASE["n6"], np.where(dist[rim] < 170, BASE["n4"], BASE["n2"]))
     depth[near_wood | near_snow] = 3
 
     # --- foreground: dark snow bank + stalks poking through (9:16 only)
@@ -474,7 +490,7 @@ def build():
     apply_field(c, halo_f, air, 3, dither="bayer4", soft=0.3,
                 mask=(depth <= 2) & ~lamp & ~ground & ~mid_wood)
     # lit pool on the ground (flat ellipse, ~4.5:1)
-    pool_f = np.clip(radial(W, H, POOL[0], POOL[1], 80, 1.6, squash=0.2) * 1.25, 0, 1)
+    pool_f = np.clip(radial(W, H, POOL[0], POOL[1], 74, 1.6, squash=0.21) * 1.25, 0, 1)
     pool_f = np.where(shadow, pool_f * 0.45, pool_f)
     # drifts and soft noise break the ellipse: crests catch more light
     pool_f = np.clip(pool_f * (1 + 0.22 * shade + 0.12 * np.sin(xx * 0.21 + yy * 0.9)
@@ -507,7 +523,7 @@ FLAKE_LAYERS = (   # name, chains, speeds (px/frame), path wavelength, sway amp,
     ("far", 120, (1 / 3, 1 / 2, 2 / 3), 24, 1, 3, 1),
     ("mid", 70, (1.0,), 32, 1, 5, 2),
     ("near", 18, (2.0,), 24, 1, 7, 3),
-    ("lit", 46, (1 / 2, 1.0, 1.0), 20, 1, 0, 2),     # only visible inside the lamp light
+    ("lit", 110, (1 / 2, 1.0, 1.0), 20, 1, 0, 2),     # only visible inside the lamp light
 )
 
 
@@ -522,7 +538,7 @@ def flakes(seed=7):
             v = float(r.choice(speeds))
             D = v * NF
             k = int(math.ceil((H + 8) / D))
-            x0 = r.uniform(0, W) if name != "lit" else LAMP[0] + r.normal(0, 26)
+            x0 = r.uniform(0, W) if name != "lit" else LAMP[0] + r.normal(0, 22)
             out.append(dict(layer=name, x=x0, y0=r.uniform(0, D), v=v, D=D,
                             span=k * D, lam=lam * r.uniform(0.8, 1.25), ph=r.uniform(0, 6.283),
                             amp=amp, lift=lift, maxdepth=maxdepth))
@@ -574,13 +590,13 @@ def renderer(S):
     luts = {L[0]: nshift_lut(L[5]) for L in FLAKE_LAYERS if L[0] != "lit"}
     shade_near = nshift_lut(5)
     cone_f = S["cone_f"]
-    lit_fl = ramp_map(4, 0.11, cap="w3")
+    lit_cols = [BASE["n12"], BASE["w2"], BASE["a3"]]
     fl = flakes()
 
     def colour(lut, y, x):
         i = lut[base[y, x]]
         k = halo_k[y, x]
-        return air.level(int(k) + 1)[i] if k > 0 else i
+        return lit_cols[int(k) - 1] if k > 0 else i
 
     def frame(f):
         out = apply_cycles(cyc, specs, f)
@@ -599,9 +615,8 @@ def renderer(S):
                             dd[yy_, xx_] = colour(lut, yy_, xx_)
                 elif q["layer"] == "lit":
                     cf = cone_f[y, x]
-                    if cf > 0.18 and depth[y, x] <= 2 and not S["lamp"][y, x]:
-                        k = 1 + int(cf * 3.2)
-                        dd[y, x] = lit_fl.level(k)[base[y, x]]
+                    if cf > 0.16 and depth[y, x] <= 2 and not S["lamp"][y, x]:
+                        dd[y, x] = lit_cols[0 if cf < 0.3 else 1 if cf < 0.62 else 2]
                 elif depth[y, x] <= q["maxdepth"]:
                     dd[y, x] = colour(luts[q["layer"]], y, x)
         return out
@@ -708,7 +723,7 @@ def write_final(frames, S, mot):
     save_mp4(clip, FINAL / "loop_16x9.mp4", fps=FPS, scale=6)
     lines = ["snow-lamp v1 — studio.review + reference-study §2 numbers", ""]
     rep = review(clip, "scene", max_colors=40,
-                 focal=(196, 50, 26, 60), text=None,
+                 focal=(LAMP[0] - 6, LAMP[1] - 70 - 12, 13, 24), text=[(110, 78, 100, 22)],
                  mask=np.ones((180, 320), bool) & False)
     lines.append("studio.review (16:9 loop, kind=scene, max_colors=40):")
     lines.append(str(rep))

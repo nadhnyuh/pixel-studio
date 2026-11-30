@@ -1,0 +1,56 @@
+snow-lamp v1 — studio.review + reference-study §2 numbers
+
+studio.review (16:9 loop, kind=scene, max_colors=40):
+review scene 320x180 x96 frames: NOT OK (6 pass, 5 warn, 1 fail)
+  [WARN] colors: 30 (pass<=16, fail>40)
+  [PASS] palette: 1 - indexed to 'snow-lamp+cyc' (no reference given)
+  [WARN] orphans: 0.0162 (pass<0.5% of opaque px)
+  [PASS] specks: 0.0217 (1-2px components, warn>3%)
+  [PASS] elbows: 88 (pass<=0.2% of px)
+  [WARN] silhouette: 2.76 (focal vs surroundings, pass>=3.0) - focal (194, 45, 13, 24)
+  [FAIL] values: 0.27 (L p95-p5, pass>=0.45) - 3/5 value levels used
+  [WARN] thumbnail: 0.131 (focal vs ring dL at 80x45, pass>0.15)
+  [PASS] safe_zone: 0 (inside x18-277 y10-135) - 2 box(es) inside
+  [WARN] banding: 31 (hotspots, warn>4) - e.g. at [(43, 18), (41, 21), (38, 25)]
+  [SKIP] pillow:  - sprites only
+  [PASS] loop_seam: 0 (pass<=0.25, fail>1.0)
+  [PASS] flicker: 0 (px toggling for >=6 frames)
+  (craft thresholds are uncalibrated guesses)
+
+[master]
+  colors             17 (>=0.2%) / 30 used
+  L_lt_25            85.6%
+  L_lt_40            97.5%
+  L_gt_75            0.18%
+  L_p05_med_p99      0.10 / 0.16 / 0.55
+  L_min              0.100
+  C_mean_dark_light  0.039 / 0.039 / 0.048
+  C_gt_12            0.2%
+  accent             0.22% area, C 0.124, L 0.77, dL vs median +0.61
+  warm_family        1.2%
+  hue_family         0.98 (90deg window centred h265)
+[16x9]
+  colors             20 (>=0.2%) / 30 used
+  L_lt_25            74.5%
+  L_lt_40            95.5%
+  L_gt_75            0.32%
+  L_p05_med_p99      0.10 / 0.18 / 0.66
+  L_min              0.100
+  C_mean_dark_light  0.041 / 0.041 / 0.048
+  C_gt_12            0.4%
+  accent             0.39% area, C 0.124, L 0.77, dL vs median +0.59
+  warm_family        2.1%
+  hue_family         0.96 (90deg window centred h265)
+[9x16]
+  colors             19 (>=0.2%) / 30 used
+  L_lt_25            83.6%
+  L_lt_40            95.8%
+  L_gt_75            0.32%
+  L_p05_med_p99      0.12 / 0.18 / 0.66
+  L_min              0.100
+  C_mean_dark_light  0.041 / 0.041 / 0.048
+  C_gt_12            0.4%
+  accent             0.39% area, C 0.124, L 0.77, dL vs median +0.59
+  warm_family        2.1%
+  hue_family         0.96 (90deg window centred h265)
+  motion (16:9): mean 1.05%, max 1.18% px changed per frame; loop seam 0.000
