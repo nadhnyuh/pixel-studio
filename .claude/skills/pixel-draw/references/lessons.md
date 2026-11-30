@@ -11,6 +11,7 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 ## Ánh sáng
 - Vũng sáng như **bia bắn/miếng dán**: elip đồng tâm đều + viền checker → méo bán kính ±2px bằng nhiễu, mép Bayer4, lõi vũng tối hơn kính đèn, vòng ngoài pha màu lạnh của nền (không be/xám bùn).
 - Quầng đèn là **đĩa phẳng** → nhiều bậc mềm, không lộ mép.
+- Ngược lại: quầng **5 bậc đặc lồng nhau** = bản đồ đường đồng mức/cục bông, và **đèn chỉ là ô sáng trên cột, không có chụp/khung** → vẽ thân đèn 1px tối che cắt quầng, quầng ≤3 bậc, lệch tâm về phía mặt phản chiếu (pier-lantern v3).
 - Mặt trời có **viền vòng cam** = trông như đồng xu → bỏ viền, quầng đặc tối dần ra ngoài.
 - Vật khác **sáng át nguồn nhấn** (đỉnh núi, tường) → hạ 2 bậc, chỉ giữ viền sáng 1px phía nguồn.
 - Hạt ấm (tuyết/mưa) **ngoài vùng sáng** trông như tàn lửa → chỉ tô ấm trong nón sáng.
