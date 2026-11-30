@@ -54,3 +54,13 @@ Yếu: phản chiếu streak hơi cứng/ít màu, nước giữa vẫn phẳng,
 3. Rim ấm: `rims()` viền 1px mặt sàn x160-320 (acc_0 gần đèn -> key_1 xa), đỉnh thùng/lan can, cạnh thùng phía đèn.
 Số cuối: seam 0, motion 2.4%, light_sources 1, target_rings 1, depth PASS (.084), colors 17 (từ 15), dark 77%. Còn WARN: values .24 (vẫn 2/5 theo check), thumbnail .074 (tụt từ .086), key_value p99 .62, orphans 1.7%, silhouette 2.1.
 Yếu thật: values/thumbnail chưa đạt (không thêm được bậc giữa mà không gây dải ngang), halo hơi giống bản đồ đường đồng mức/có góc cạnh, cọc sàn vẫn đều, p99 giảm vì halo nhỏ.
+
+## v2 — viết lại bằng parts (scene_v2.py), bắt đầu 14:29 UTC (date -u) 2026-11-30
+round 1: before (v1 final: 9 warn/1 fail, motion 2.4%, depth L .25/.21/.16 PASS, values .238 2/5, 17 màu, p99 .62, thumb .075, flicker 552 FAIL, target_rings 11, band 4) → after (v2 lần dựng đầu, 9 warn/0 fail, motion 1.9%, values .18, 16 màu, p99 .51, thumb .065, flicker 5, rings 0 PASS) → sau chỉnh halo ấm/buồm sáng: 10 warn/0 fail, p99 .62, thumb .076 (tốt hơn), flicker 30 (xấu hơn), accent_share 1.1% WARN mới.
+round 2: before 9 warn/0 fail (motion 1.9%, values .181, p99 .62, 15 col, thumb .073, flicker 30, band 4) → (xem dưới)
+round 2: before 9 warn → after 8 warn (flicker 30→1: dither sương mặt nước nhảy trên vệt phản chiếu → mask=~cone; band 4→3 nhờ gradient+cụm cây trên đồi; motion 1.9→2.2% PASS; values .181 chưa đổi, p99 .62, 15 màu, thumb .070)
+round 3: before 8 warn (values .181, p99 .62, 15 màu, thumb .070, band 3, orphans 1.8%) → (xem dưới)
+round 3: before 8 warn → after 9-10 warn (nâng chân trời/đỉnh đồi/lõi đèn: values .181→.199 nhưng dark_share 58% WARN + light_sources 2 WARN mới) → KHÔNG cải thiện, DỪNG, hoàn nguyên về trạng thái vòng 2 (8 warn/0 fail).
+Kết thúc 14:33 UTC. Số cuối v2: seam 0, motion 2.2% PASS, depth PASS L .24/.20/.16, values .181 (2/5), p99 .62, 15 màu, thumb .070, flicker 1, band 3, orphans 1.8%, silhouette 2.1; rings 0, 1 nguồn sáng PASS. scene_v2.py 103 dòng (v1 167).
+Yếu thật: values vẫn 2/5 và p99 .62 (đèn nhỏ), 3 dải ngang còn (hàng 134/172/185 master), cọc sàn đều (pier.pier chưa có gap ngẫu nhiên), halo xanh lạnh khá to.
+Đề xuất toolsmith: pier.pier(post_gap=(9,15) ngẫu nhiên + chiều dài cọc lệch); sky.stars không có màu mood mặc định (mặc định tên house); props.lamp_post đầu 3x2 quá nhỏ cho đèn lồng -> thêm lantern(c,x,y,w,h) có chụp+khung; review: flicker còn 1 px không chỉ vị trí.
