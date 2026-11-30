@@ -347,3 +347,22 @@ def test_cinematic_orphan_fx_mask_fail_and_pass():
     big = np.ones((180, 320), bool)
     assert review(_night(), "cinematic", mask=big).status("orphan_fx_mask") == "warn"
     assert review(c, "cinematic").status("orphan_fx_mask") == "skip"
+
+
+def test_cinematic_depth_pass_and_fail():
+    from studio.palette import load_palette
+    p = load_palette("mood-pastel-day")
+    flat = Canvas(320, 180, p, fill="amb_2")
+    rep = review(flat, "cinematic")
+    assert rep.status("depth") == "warn" and "flat" in rep["depth"].note
+    # layered: pale back, darker mid, darkest front
+    c = Canvas(320, 180, p, fill="amb_6")
+    c.rect(0, 72, 320, 63, "amb_3")
+    c.rect(0, 135, 320, 45, "amb_0")
+    assert review(c, "cinematic").status("depth") == "pass", review(c, "cinematic")["depth"].line()
+    # back darker, more chromatic and warmer than mid: no atmospheric haze
+    r = Canvas(320, 180, p, fill="amb_3")
+    r.rect(0, 72, 320, 63, "amb_6")
+    r.rect(0, 135, 320, 45, "amb_0")
+    rr = review(r, "cinematic")
+    assert rr.status("depth") == "warn" and "paler" in rr["depth"].note

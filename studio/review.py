@@ -843,6 +843,38 @@ def _straight_bands(data, ex) -> list:
     return out
 
 
+DEPTH_BANDS = (0.40, 0.75)    #: y split: back < 40% <= mid < 75% <= front
+DEPTH_MIN_SPREAD = 0.05       #: max-min mean OKLab L over the 3 layers, warn below
+DEPTH_HAZE = 0.005            #: back must be paler (C) / cooler / lighter than mid by this much
+
+
+def _depth_check(rep, L, C, lab, acc, ex):
+    """``depth``: warn-only. Layers = y bands (back top 40%, mid, front bottom 25%);
+    lamp/accent px and masked FX px are left out of the means. Warns when the
+    three mean L are within DEPTH_MIN_SPREAD (flat) or the back is not hazier
+    than the mid (neither lighter, less chromatic nor cooler)."""
+    h = L.shape[0]
+    y = np.arange(h)[:, None] * np.ones_like(L)
+    keep = ~acc & ~ex
+    cuts = (0, int(h * DEPTH_BANDS[0]), int(h * DEPTH_BANDS[1]), h)
+    ms = []
+    for i in range(3):
+        m = keep & (y >= cuts[i]) & (y < cuts[i + 1])
+        if m.sum() < 0.02 * L.size:
+            rep.checks.append(Check("depth", SKIP, None, "", "a layer has too few px"))
+            return
+        ms.append((float(L[m].mean()), float(C[m].mean()),
+                   float((lab[..., 1][m] + lab[..., 2][m]).mean())))
+    (lb, cb, wb), (lm, cm, wm), (lf, _, _) = ms
+    spread = max(lb, lm, lf) - min(lb, lm, lf)
+    hazy = lb >= lm + DEPTH_HAZE or cb <= cm - DEPTH_HAZE or wb <= wm - DEPTH_HAZE
+    bad = [s for s, f in (("flat: 3 layers near-equal L", spread < DEPTH_MIN_SPREAD),
+                          ("back not paler/cooler than mid", not hazy)) if f]
+    rep.checks.append(Check("depth", WARN if bad else PASS, round(spread, 3),
+                            f"mean L spread back/mid/front >={DEPTH_MIN_SPREAD}, back paler or cooler than mid",
+                            "; ".join(bad) or f"L {lb:.2f}/{lm:.2f}/{lf:.2f}"))
+
+
 def _scene_checks(rep, frames, bg, ex, text):
     """Cinematic-only review checks added after the style targets:
     target_rings, straight_band, outshine, text_clutter, orphan_fx_mask."""
@@ -877,6 +909,7 @@ def _scene_checks(rep, frames, bg, ex, text):
                   "a non-source is as bright as the light" if share > OUTSHINE_AREA else ""))
     else:
         add(Check("outshine", SKIP, None, "", "no accent light"))
+    _depth_check(rep, L, C, lab, acc, ex)
     if text:
         worst, bright = 0, 0.0
         for (x, y, bw, bh) in text:
