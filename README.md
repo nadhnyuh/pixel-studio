@@ -36,6 +36,26 @@ save_mp4([compose_vertical(f, "how it feels…") for f in frames], "out.mp4", fp
   frame twice). `compose_vertical` gives an exact 1080x1920 Canvas with integer scaling and keeps
   the caption inside `SAFE_BOX` (x 60–936, y 108–1440).
 
+## Cinematic toolkit (`studio/fx`, mood palettes, 16:9)
+```python
+from studio import fx
+from studio.export import compose_landscape, derive_vertical, crop_master
+pal = load_palette("mood-night-blue-snow")      # 10 mood-*.json, ramps: ambient key accent fog material
+c = Canvas(320, 180, pal, fill="amb_2")          # or a 320x320 master -> crop_master(m, "16x9"|"9x16")
+fx.light_pool(c, 213, 150, 44, fx.light_ramp(pal, 3, key="key"), "smooth", 3, squash=0.2)
+fx.fog_layer(c, (100, 118), fx.fog_ramp(pal, "fog_1", 3), 0.7, wisps=0.5, offset=0)
+fx.reflection(c, (0, 124, 320, 56), 124, (1, 7), fx.dark_ramp(pal, 2), t=t, period=2.0)
+fx.vignette(c, fx.dark_ramp(pal, 2), 1.0, center=(213, 90))
+pal2, slots = fx.add_cycle_slots(pal, {"water": ["amb_3", "amb_4", "amb_5", "amb_4"]})
+frames = fx.render_cycled(scene, [fx.CycleSpec.slots(slots["water"], 24)], 8)  # 96 frames
+review(frames, "cinematic")                      # reference-study §2 targets, night/day auto
+save_mp4([compose_landscape(f) for f in frames], "out.mp4")      # exact 1920x1080
+derive_vertical(frame, "reframe" | "letterbox" | "extend")        # exact 1080x1920
+```
+- **fx**: every effect = intensity field -> `steps` bands -> palette LUT per band (`RampMap`);
+  `dither` + `soft` (0 hard bands .. 1 full ordered dither). Cycling slots are never produced
+  or remapped by blend LUTs. Demo: `python3 examples/cinematic_demo.py` (rain, water, flicker).
+
 ## Run
 ```
 python3 -m pytest -q            # tests

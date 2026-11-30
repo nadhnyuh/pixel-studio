@@ -260,8 +260,9 @@ def light_ramp(palette: Palette, n: int = 3, key=None, amount: float = 0.6,
 
     Args:
         key: the light colour - a colour ref, or a ramp name/list of refs
-            (then its lightest colour is the target and the colours of all
-            the palette's named ramps are the candidates). None = neutral light
+            (then the most saturated colour of its upper half is the target
+            and the colours of all the palette's named ramps are the
+            candidates). None = neutral light
             (:func:`shift_ramp` along ``ramps``).
         candidates: override which colours lit pixels may become.
     """
@@ -274,7 +275,11 @@ def light_ramp(palette: Palette, n: int = 3, key=None, amount: float = 0.6,
         kr = [palette.index(c) for c in key]
         if candidates is None:
             candidates = kr + [i for r in named.values() for i in r]
-        key = kr[-1]
+        # target the most saturated colour of the ramp's upper half: lit
+        # surfaces take the lamp's hue; the near-white core is only the bulb
+        top = kr[len(kr) // 2:]
+        C = np.hypot(palette.lab[top, 1], palette.lab[top, 2])
+        key = top[int(np.argmax(C))]
     luts = [toward_lut(palette, key, amount * k / n, lift * k, candidates,
                        monotone=True, exclude=protect) for k in range(1, n + 1)]
     return RampMap(luts, name)

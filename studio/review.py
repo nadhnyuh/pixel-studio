@@ -93,7 +93,8 @@ LIGHTS = (1, 3, 5)             #: sources: ==1 pass, <=3 warn (0 warns too), >5 
 FOCAL_CONTRAST = (0.35, 0.25)  #: focal p95 L - ring median L >=
 FOCAL_LIGHT = 0.60             #: share of the top-1% L px inside the focal box (techniques §12)
 MOTION = (0.06, 0.15)          #: mean share of px changing per frame <= (ref: <6% in most scenes)
-PULSE = 0.50                   #: warn if one step changes > this share of all animated px
+PULSE = 3.0                    #: warn if the busiest step changes > this x the mean step
+                               #: (everything blinking together; steady rain/water flow ~1)
 BAND_MAX_RUN = 3                            #: runs this short can form bands
 BAND_ROWS = 3                               #: consecutive parallel steps = a band
 BAND_WARN = 4                               #: band hotspots before warning
@@ -479,8 +480,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
             subj = rgb[inner][dev >= np.quantile(dev, 0.6)]
             cr = float(wcag_contrast(np.median(subj, 0), np.median(rgb[ring], 0)))
             st = _grade(cr, CONTRAST_PASS, CONTRAST_WARN, True)
-            if auto and st == FAIL:
-                st = WARN
+            if (auto or kind == "cinematic") and st == FAIL:
+                st = WARN   # cinematic: the measured focal_contrast check governs
             add(Check("silhouette", st, round(cr, 2), f"focal vs surroundings, pass>={CONTRAST_PASS}",
                       f"{'auto ' if auto else ''}focal {fbox}"))
         else:
@@ -495,6 +496,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         st = _grade(spread, SPREAD_PASS, SPREAD_WARN, True)
         if st == PASS and levels < VALUE_LEVELS_MIN:
             st = WARN
+        if kind == "cinematic" and st == FAIL:
+            st = WARN       # a night key is compressed on purpose; key_value governs
         add(Check("values", st, round(spread, 3), f"L p95-p5, pass>={SPREAD_PASS}",
                   f"{levels}/5 value levels used"))
 
@@ -584,9 +587,9 @@ def _dominant_arc(hue, wgt, arc=DOMINANT_ARC):
     return float(win[i] / wgt.sum()), (i + (k - 1) / 2.0) % 360.0
 
 
-def _components_count(m: np.ndarray, merge: int, min_px: int) -> int:
+def _components_count(m: np.ndarray, merge: int, min_px: int, need=None) -> int:
     """Blobs of ``m`` (8-connected after growing by ``merge`` px) holding at
-    least ``min_px`` pixels of ``m``."""
+    least ``min_px`` pixels of ``m`` (and, with ``need``, >= 1 px of it)."""
     if not m.any():
         return 0
     g = m.copy()
@@ -603,18 +606,19 @@ def _components_count(m: np.ndarray, merge: int, min_px: int) -> int:
         if lab[y, x]:
             continue
         n += 1
-        stack, cnt = [(y, x)], 0
+        stack, cnt, hit = [(y, x)], 0, need is None
         lab[y, x] = n
         while stack:
             cy, cx = stack.pop()
             cnt += int(m[cy, cx])
+            hit = hit or bool(need[cy, cx])
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1):
                     yy, xx = cy + dy, cx + dx
                     if 0 <= yy < g.shape[0] and 0 <= xx < g.shape[1] and g[yy, xx] and not lab[yy, xx]:
                         lab[yy, xx] = n
                         stack.append((yy, xx))
-        sizes.append(cnt)
+        sizes.append(cnt if hit else 0)
     return int(sum(s >= min_px for s in sizes))
 
 
@@ -665,7 +669,11 @@ def cinematic_stats(canvas_or_frames, bg: str | None = None, focal=None) -> dict
         st["accent_dL"] = round(float(L[acc].mean()) - med, 3)
         ah = _hue_deg(lab[..., 1][acc].sum(), lab[..., 2][acc].sum())   # chroma-weighted mean
         st["accent_hue_delta"] = round(float(_hdist(ah, dom)), 1)
-    st["lights"] = _components_count(acc | (L >= CORE_L), LIGHT_MERGE, LIGHT_MIN_PX)
+    # a source = a blob of accent/core px that holds a near-white core; the
+    # pool it throws on the ground is a separate blob without one
+    st["lights"] = _components_count(acc | (L >= CORE_L), LIGHT_MERGE, LIGHT_MIN_PX,
+                                     need=L >= CORE_L) or \
+        _components_count(acc, LIGHT_MERGE, LIGHT_MIN_PX)
     if focal is not None:
         h, w = L.shape
         inner, ring = _ring(tuple(int(v) for v in focal), w, h)
@@ -680,8 +688,7 @@ def cinematic_stats(canvas_or_frames, bg: str | None = None, focal=None) -> dict
         per = ch.reshape(len(frames), -1).mean(1)
         anim = ch.any(0)
         st["motion"] = round(float(per.mean()), 4)
-        st["pulse"] = round(float(ch.reshape(len(frames), -1)[:, anim.ravel()].mean(1).max())
-                            if anim.any() else 0.0, 3)
+        st["pulse"] = round(float(per.max() / per.mean()) if per.mean() > 0 else 0.0, 3)
     return st
 
 
@@ -749,7 +756,7 @@ def _cinematic_checks(rep, frames, bg, focal, mood):
                   f"px changing per frame, pass<={MOTION[0]:.0%}",
                   "reads as a still" if st["motion"] == 0 else ""))
         add(Check("pulse", PASS if st["pulse"] <= PULSE else WARN, st["pulse"],
-                  f"max share of animated px changing at once, warn>{PULSE:.0%}"))
+                  f"busiest step / mean step of changed px, warn>{PULSE}"))
 
 
 def _bbox(m: np.ndarray):
