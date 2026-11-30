@@ -474,3 +474,34 @@ def test_dithered_sheen_band_warns_and_gradient_does_not():
         blk = g.data[lo:lo + 4]
         blk[(xx[:len(blk)] + yy[lo:lo + len(blk)]) % 2 == 0] = g._c(n)
     assert review(g, "cinematic").status("straight_band") == "pass"
+
+
+def test_review_accepts_png_path_upscaled(pal, tmp_path):
+    from studio.review import load_review_input
+    c = clean_scene(pal)
+    p = tmp_path / "a.png"
+    Image.fromarray(c.to_rgba()).resize((c.w * 4, c.h * 4), Image.NEAREST).save(p)
+    c2 = load_review_input(p)
+    assert (c2.w, c2.h) == (c.w, c.h)
+    assert (c2.palette.rgb[c2.data] == c.palette.rgb[c.data]).all()
+    assert review(str(p)).size == (c.w, c.h)
+    assert review(p, scale=4).size == (c.w, c.h)
+
+
+def test_review_accepts_mp4_path(pal, tmp_path):
+    import shutil
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("no ffmpeg")
+    from studio.export import save_mp4
+    frames = [clean_scene(pal, 64, 48) for _ in range(4)]
+    for i, f in enumerate(frames):
+        f.px(i, 0, "red")
+    p = tmp_path / "a.mp4"
+    save_mp4(frames, p, scale=6, repeat=1)
+    rep = review(str(p))
+    assert rep.size == (64, 48) and rep.frames >= 4
+
+
+def test_review_path_errors(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        review(tmp_path / "missing.png")

@@ -366,13 +366,127 @@ def flicker_mask(frames) -> np.ndarray:
 # ==========================================================================
 # review
 # ==========================================================================
+
+VIDEO_EXT = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
+
+
+def _detect_scale(rgb: np.ndarray, tol: float) -> int:
+    """Largest k (<=16) dividing both sides for which every k x k block is
+    near-constant (mean abs deviation from the block mean <= tol)."""
+    h, w = rgb.shape[:2]
+    for k in range(16, 1, -1):
+        if h % k or w % k:
+            continue
+        b = rgb.reshape(h // k, k, w // k, k, 3).astype(np.float32)
+        if np.abs(b - b.mean(axis=(1, 3), keepdims=True)).mean() <= tol:
+            return k
+    return 1
+
+
+def _snap_palette(px: np.ndarray, merge: float = 14.0):
+    """Palette from lossy colours: most frequent first, skip any within
+    ``merge`` (RGB euclid) of one already taken. Returns (n, 3) uint8."""
+    cols, cnt = np.unique(px.reshape(-1, 3), axis=0, return_counts=True)
+    out = []
+    for i in np.argsort(-cnt, kind="stable"):
+        c = cols[i].astype(np.float32)
+        if all(np.linalg.norm(c - o) > merge for o in out):
+            out.append(c)
+            if len(out) >= 255:
+                break
+    return np.array(out).round().astype(np.uint8)
+
+
+def load_review_input(path, scale: int | None = None, palette=None):
+    """Load an image/GIF/video file as a Canvas (or list of Canvas) for :func:`review`.
+
+    Upscaled exports are reduced to 1x by sampling block centres (``scale``
+    auto-detected when omitted). PNG/GIF: exact colours become the palette
+    (max 255; alpha < 128 = transparent). Video: lossy, so colours are snapped
+    to ``palette`` (a :class:`Palette`) or, if None, to a palette merged from
+    the frames. Returns a Canvas for a still, a list for GIF/video.
+    """
+    from .palette import Palette
+
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(p)
+    lossy = p.suffix.lower() in VIDEO_EXT
+    if lossy:
+        import shutil
+        import subprocess
+        if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+            raise RuntimeError("ffmpeg/ffprobe needed to review video files")
+        pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                             "stream=width,height", "-of", "csv=p=0", str(p)],
+                            capture_output=True, text=True)
+        if pr.returncode or not pr.stdout.strip():
+            raise ValueError(f"cannot read video {p}: {pr.stderr.strip()}")
+        W, H = (int(v) for v in pr.stdout.strip().split(",")[:2])
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "rawvideo",
+                            "-pix_fmt", "rgb24", "-"], capture_output=True)
+        if r.returncode:
+            raise ValueError(f"ffmpeg failed on {p}: {r.stderr.decode(errors='replace').strip()}")
+        arr = np.frombuffer(r.stdout, np.uint8).reshape(-1, H, W, 3)
+        if not len(arr):
+            raise ValueError(f"no frames in {p}")
+        rgbs = [(f, None) for f in arr]
+    else:
+        im = Image.open(p)
+        rgbs = []
+        for i in range(getattr(im, "n_frames", 1)):
+            im.seek(i)
+            a = np.array(im.convert("RGBA"))
+            rgbs.append((a[..., :3], a[..., 3]))
+    k = scale if scale else _detect_scale(rgbs[0][0], 1.0 if lossy else 0.0)
+    if k < 1:
+        raise ValueError("scale must be >= 1")
+    c = k // 2
+    small = []
+    for rgb, a in rgbs:
+        if rgb.shape[0] % k or rgb.shape[1] % k:
+            raise ValueError(f"scale {k} does not divide {rgb.shape[1]}x{rgb.shape[0]}")
+        small.append((rgb[c::k, c::k], None if a is None else a[c::k, c::k]))
+    allpx = np.concatenate([s[0][(s[1] >= 128) if s[1] is not None else slice(None)].reshape(-1, 3)
+                            for s in small])
+    if palette is not None:
+        pal_rgb = np.asarray(palette.rgb, np.uint8)
+        pal = palette
+    else:
+        pal_rgb = _snap_palette(allpx) if lossy else np.unique(allpx, axis=0)
+        if len(pal_rgb) > 255:
+            raise ValueError(f"{len(pal_rgb)} colours: not palette-indexed; pass palette=")
+        pal = Palette(p.stem, ["#%02x%02x%02x" % tuple(int(v) for v in x) for x in pal_rgb])
+    lut_lab = srgb_to_oklab(pal_rgb)
+    cache: dict = {}
+    frames = []
+    for rgb, a in small:
+        h, w = rgb.shape[:2]
+        u, inv = np.unique(rgb.reshape(-1, 3), axis=0, return_inverse=True)
+        key = []
+        for x in u.tolist():
+            kv = cache.get(tuple(x))
+            if kv is None:
+                d = ((srgb_to_oklab(np.array([x], np.uint8)) - lut_lab) ** 2).sum(-1)
+                kv = cache[tuple(x)] = int(d.argmin())
+            key.append(kv)
+        idx = np.array(key, np.uint8)[inv.reshape(-1)].reshape(h, w)
+        cv = Canvas(w, h, pal)
+        cv.data[:] = idx
+        if a is not None:
+            cv.data[a < 128] = TRANSPARENT
+        frames.append(cv)
+    return frames if (lossy or len(frames) > 1) else frames[0]
+
 def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
            text=None, mask=None, bg: str | None = None, max_colors: int | None = None,
-           mood: str | None = None, layers=None) -> Report:
+           mood: str | None = None, layers=None, scale: int | None = None) -> Report:
     """Run the self-review checklist on a Canvas or a list of frames.
 
     Args:
-        canvas_or_frames: a :class:`Canvas` or a list of them (a loop).
+        canvas_or_frames: a :class:`Canvas`, a list of them (a loop), or a
+            path (``str``/``Path``) to a PNG/GIF/MP4: see :func:`load_review_input`.
+        scale: paths only: integer upscale of the file (default: auto-detect).
         kind: ``'scene'``, ``'sprite'``, ``'post'`` or ``'cinematic'``.
         palette: reference :class:`Palette` (e.g. the house palette): every
             opaque pixel must use one of its colours.
@@ -393,6 +507,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
     """
     if kind not in COLOR_LIMITS:
         raise ValueError(f"kind must be one of {sorted(COLOR_LIMITS)}, not {kind!r}")
+    if isinstance(canvas_or_frames, (str, Path)):
+        canvas_or_frames = load_review_input(canvas_or_frames, scale=scale, palette=palette)
     frames = list(canvas_or_frames) if isinstance(canvas_or_frames, (list, tuple)) else [canvas_or_frames]
     if not frames:
         raise ValueError("nothing to review")
