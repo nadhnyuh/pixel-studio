@@ -23,6 +23,7 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 - Bóng là **khối chữ nhật cạnh đứng** → theo hướng mặt phẳng; sương không cắt mất silhouette.
 - Cây xa/gần **nhiễu, pixel mồ côi** → cụm liền, mũ tuyết thành đoạn liền.
 - Phản chiếu như **bậc thang / viên gạch** → vệt dọc mềm, đứt quãng tự nhiên.
+- Bóng **cọc lan can/cầu tàu trên nước lặp đều như hàng rào** + sheen kéo thành dải xám suốt khung → sheen chỉ trong nón dưới đèn, bóng cọc đứt quãng, dài lệch 2–5px (pier-lantern v2).
 - **Xe máy trông nghiêng/đổ** (người dùng bắt): đầu xe chéo, thân là khối đen, không thấy bánh chạm đất → vẽ thẳng đứng nhìn ngang, 2 bánh chạm đất, yên/thân rõ; chân chống nghiêng ≤3°. Kiểm vật nhân tạo (xe, ghế, cột) có **đứng thẳng và chạm đất** không.
 
 ## Bố cục & câu chuyện
