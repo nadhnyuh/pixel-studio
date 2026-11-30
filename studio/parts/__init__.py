@@ -10,7 +10,10 @@ and a ``period`` that must divide the loop. Number tags in the code:
     clouds.py     cumulus / make_cumulus (breathing puffs), cloud_bank (far, flat)
     land.py       hill + hill_profile (atmospheric depth presets), grass_texture,
                   flowers, grass_tufts (wind sway), path (lead-in)
-    trees.py      round_tree, pine_tree, blossom_tree (falling petals), treeline
+    trees.py      round_tree, pine_tree, blossom_tree (falling petals), treeline,
+                  bare_tree (leafless, snow_cap=)
+    perspective.py Perspective (1 vanishing point) + ZBuffer (floor/wall/side/box)
+    props.py      scooter (side view), bench, chair, lamp_post: upright, grounded
     mountains.py  mountain_range (lit/shadow faces, snow, 3 depth presets), haze_band
     water.py      lake (reflection + ripples + streaks), waterfall
     house.py      house (front view, lit windows + spill, chimney), smoke

@@ -122,3 +122,92 @@ def test_mascot_frames(name):
         assert all(u < len(PAL) or u == TRANSPARENT for u in used)
         assert len(set(used.tolist()) - {TRANSPARENT}) <= 16
     assert not np.array_equal(a["idle"][0].data, a["emotion"].data)
+
+
+# ------------------------------------------------- bare tree, perspective, props
+def _canvas(w=100, h=80, fill="night_1"):
+    return Canvas(w, h, PAL, fill=fill)
+
+
+def test_bare_tree_deterministic_grounded_and_snow_caps_sit_on_wood():
+    from studio.parts.trees import bare_tree
+    a, b = _canvas(), _canvas()
+    bare_tree(a, 50, 75, 48, seed=3, snow_cap=True)
+    bare_tree(b, 50, 75, 48, seed=3, snow_cap=True)
+    assert np.array_equal(a.data, b.data)
+    wood, snow = a.data == a._c("wood_0"), a.data == a._c("cream")
+    assert wood.any() and snow.sum() > 10
+    assert wood[75].any() and not wood[76:].any()          # rooted at ground_y
+    ys, xs = np.nonzero(snow)                              # every cap px rests on wood below
+    below = wood[np.minimum(ys + 1, 79), xs] | wood[np.minimum(ys + 2, 79), xs]
+    assert below.mean() > 0.9
+    plain = _canvas()
+    bare_tree(plain, 50, 75, 48, seed=3)
+    assert not (plain.data == plain._c("cream")).any()
+    assert np.array_equal(plain.data == plain._c("wood_0"), wood)   # snow never replaces wood
+
+
+def test_perspective_converges_and_zbuffer_orders_by_depth():
+    from studio.parts.perspective import Perspective, ZBuffer
+    p = Perspective((50, 30), focal=40, cam_h=1.5)
+    sx_near, _ = p.project(2, 0, 4)
+    sx_far, _ = p.project(2, 0, 40)
+    assert abs(sx_far - 50) < abs(sx_near - 50) and abs(sx_far - 50) < 3   # converge to vp
+    assert abs(float(p.ground_z(p.project(0, 0, 8)[1])) - 8) < 1e-6
+
+    def draw(order):
+        c = _canvas(100, 60, "sky_2")
+        zb = ZBuffer(c, p)
+        for z, col in order:
+            zb.wall(-2, 2, 0, 3, z, col)
+        return c.data
+    near_first = draw([(5, "red"), (12, "cream")])
+    far_first = draw([(12, "cream"), (5, "red")])
+    assert np.array_equal(near_first, far_first)           # draw order irrelevant
+    c = _canvas(100, 60, "sky_2")
+    assert (near_first == c._c("red")).sum() > (near_first == c._c("cream")).sum() == 0
+    with pytest.raises(ValueError):
+        p.project(0, 0, 0)
+
+
+def test_zbuffer_floor_and_box_stay_on_palette_and_clip():
+    from studio.parts.perspective import Perspective, ZBuffer
+    c = _canvas(100, 60, "sky_2")
+    zb = ZBuffer(c, Perspective((50, 25), 40, 1.5))
+    zb.floor(-6, 6, 1, 60, "grass_2").box(-1, 1, 0, 1, 6, 8, ("wood_1", "wood_3", "wood_0"))
+    assert (c.data == c._c("grass_2")).any() and (c.data == c._c("wood_1")).any()
+    assert not (c.data[:25] == c._c("grass_2")).any()      # nothing above the horizon
+    assert c.data.max() < len(PAL)
+
+
+@pytest.mark.parametrize("facing", [1, -1])
+def test_scooter_grounded_and_symmetric(facing):
+    from studio.parts import props
+    c = Canvas(60, 40, PAL)
+    props.scooter(c, 10, 30, facing=facing)
+    ys, xs = np.nonzero(c.data != TRANSPARENT)
+    assert ys.max() == 30 and xs.min() == 10 and xs.max() == 31      # wheels touch ground_y
+    assert np.array_equal(c.data[:, 10:32][:, ::-1] != TRANSPARENT,
+                          _scooter_ref(facing)[:, ::-1])
+
+
+def _scooter_ref(facing):
+    from studio.parts import props
+    c = Canvas(60, 40, PAL)
+    props.scooter(c, 10, 30, facing=facing)
+    return c.data[:, 10:32] != TRANSPARENT
+
+
+def test_lamp_post_pole_exactly_vertical_and_furniture_grounded():
+    from studio.parts import props
+    c = Canvas(60, 60, PAL)
+    props.lamp_post(c, 20, 55, 36, arm=5)
+    pole = c.data[:, 20] != TRANSPARENT
+    assert pole[22:56].all() and pole.sum() == 34          # one unbroken column
+    assert (c.data[30:52, 19] == TRANSPARENT).all() and (c.data[30:52, 21] == TRANSPARENT).all()
+    assert np.nonzero(c.data != TRANSPARENT)[0].max() == 55
+    for fn, kw in ((props.bench, {}), (props.chair, {})):
+        d = Canvas(60, 40, PAL)
+        fn(d, 10, 30, **kw)
+        ys = np.nonzero(d.data != TRANSPARENT)[0]
+        assert ys.max() == 30 and ys.min() >= 18
