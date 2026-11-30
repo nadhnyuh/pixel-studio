@@ -36,3 +36,16 @@ The accent is measured as pixels with h 20-110°, C ≥ .12 and L ≥ .6.
 - review/orphan checks should fold cycle slots to base colours first (same hex = same colour). Otherwise every cycled pixel counts as an orphan.
 - parts candidates: `cone_owner` + `peak_shading` (faces from a ridge line), `crags`, `ribs`, `snow_line`, `cloud_row` (flattened billow/stratus row with back-light rims), `quant_rows` (hard bands + 1 px stripes), `despeckle`.
 - `export.derive_vertical` assumes a 16:9 master. Add a `square` mode (crop cols 70-249 of 320x320).
+
+## v2: fix round after AD 5.5 / PX 6 critiques (studio.review kind='cinematic', mood='day')
+- **Clouds as volumes:** the rim now covers only the ~120° top cap (ny<-0.5) and is 2 px on the sun-facing half. Added a ragged 3-4 px mid-tone band under the rim. Stratus puffs have no rim. Rim/glint runs without ≥2 px of body below are deleted (floating dashes). Far rows get rim + mid only. Orange glints exist only as rims on tops within ~24 px of the sun column.
+- **Sun:** the outline ring is gone. Cream core, gold body, then a solid amber halo band (h 68, C .16, L .80). The sky glow is capped at L .79, so every ring is darker than the one inside it. Only one tapered streak crosses the lower disk. Accent: 0.56% / C .157 / +.354 / 110° from the family (v1: 87°, +.27).
+- **Peaks:** lit faces down 2 steps (fp_lit .66→.56, snow .76→.62, shadow .46), 1 px peach rim (fp_rim) only on right-descending crest pixels. The whole range sits ~22 px lower (summit ~y 100). Faces now follow diagonal fall lines (lit = lit_col[x - 0.6*depth]), so there are no vertical blocks. Mid peaks are 2-3 colours (L .32-.42) and the wisps no longer cut through them; haze is only at the feet.
+- **Sky:** the calm dark band runs to y 115 (L .30-.41) and warm bands start at y ≥118. Band edges are ragged (3-9 px runs, ±2 rows) with no stripe pattern. Cirrus is 2 streaks of tapered clumps with random gaps (no Morse dashes).
+- **Text zone** master (110-250, 76-112): L .37, edge density 0.21x (v1 0.64x). The traveller stands on a raised pinnacle (feet at y 204) with a peach rim. The 9:16 has a dark anchor of pine tips at the bottom edge. Birds moved out of the text zone.
+- **Motion:** triangle (constant-speed) ping-pong with phases staggered by 96/7 frames: pulse 2.6 (was 3.24). Periods 96 / 48 / 24.
+- **review (16:9):** OK, 23 pass / 4 warn / 0 fail. The warnings that remain, with my reasons:
+  - dark_share 11% (the raised pinnacle the AD asked for).
+  - p99 .81 vs day .85: more bright area would compete with the sun, which was AD issue #1.
+  - mood_colors 29 vs 32: monochrome dusk; adding hues would break the 0.95 family.
+  - silhouette 2.98.

@@ -75,15 +75,15 @@ LCH = [
     ("s7", .59, .088, 339), ("s8", .63, .085, 346), ("s9", .71, .08, 2), ("s10", .79, .08, 30),
     ("s11", .86, .075, 58), ("s12", .92, .06, 80),
     # sun (the single accent family)
-    ("sun_rim", .79, .17, 56), ("sun_body", .87, .13, 68), ("sun_core", .97, .045, 95),
+    ("sun_rim", .80, .16, 68), ("sun_body", .88, .12, 78), ("sun_core", .97, .045, 95),
     # cloud ramp, shared by every cloud row and the mid peaks (reuse = unity)
     ("c0", .32, .06, 294), ("c1", .37, .065, 300), ("c2", .42, .07, 308),
     ("c3", .47, .075, 316), ("c4", .52, .078, 325), ("c5", .57, .08, 334),
     ("c6", .62, .08, 345), ("c7", .68, .08, 358), ("c8", .74, .075, 14),
-    ("w0", .72, .10, 30), ("w1", .81, .09, 38),
+    ("w0", .72, .09, 30), ("w1", .81, .09, 38),
     # far peaks
-    ("fp_dk", .52, .055, 315), ("fp_sh", .57, .06, 324), ("fp_lit", .66, .07, 352),
-    ("fp_snow", .76, .07, 18), ("fp_rim", .84, .075, 38),
+    ("fp_dk", .41, .055, 300), ("fp_sh", .46, .06, 306), ("fp_lit", .56, .07, 334),
+    ("fp_snow", .62, .072, 348), ("fp_rim", .77, .09, 42),
     # near ridge silhouettes
     ("n0", .13, .03, 285), ("n1", .17, .04, 290), ("n2", .21, .045, 296),
 ]
@@ -235,41 +235,64 @@ def sky_layer():
     c = Canvas(N, N, PAL, fill=SKY[0])
     yy, xx = np.mgrid[0:N, 0:N].astype(float)
     sx, sy, _ = SUN
-    t = np.clip(yy / HORIZON, 0, 1.2)
-    v = 0.5 + 8.2 * t ** 1.55                       # vertical gradient, flat-ish on top
-    d2 = ((xx - sx) / 2.4) ** 2 + ((yy - sy) / 1.0) ** 2
-    v += 4.4 * np.exp(-d2 / (2 * 26 ** 2))          # warm glow around the sun
+    g = rng(5)
+    jit = np.zeros(N)
+    x = 0
+    while x < N:                                     # ragged band edges: 3-9 px runs, +-1-2 rows
+        run = int(g.integers(3, 10))
+        jit[x:x + run] = g.choice([-2, -1, 0, 0, 1, 1, 2])
+        x += run
+    yj = yy + jit[None, :]
+    v = 0.6 + 2.6 * (np.clip(yj, 0, 115) / 115) ** 2 + 5.6 * np.clip((yj - 115) / 35, 0, 1.1) ** 1.2
+    d2 = ((xx - sx) / 2.6) ** 2 + ((yy - sy) / 0.55) ** 2
+    v += 3.2 * np.exp(-d2 / (2 * 26 ** 2))          # warm glow around the sun
     v += 1.4 * np.exp(-((yy - HORIZON) / 9) ** 2)   # bright rim of the world at the horizon
-    c.data[:] = quant_rows(v, SKY)
+    c.data[:] = quant_rows(np.minimum(v, 10.4), SKY[:11], sharp=8.0)
     return c
 
 
 def sun_layer(c):
+    return c
+
+
+def sun_disk(c):
+    """Core + solid halo bands, each band darker than the one inside it
+    (recipes §1); no outline ring. Drawn over the streaks."""
     sx, sy, r = SUN
     yy, xx = np.mgrid[0:N, 0:N]
-    d = np.hypot(xx - sx, yy - sy)
-    c.data[d <= r + 0.3] = I["sun_rim"]
-    c.data[d <= r - 0.9] = I["sun_body"]
-    c.data[d <= r - 3.2] = I["sun_core"]
+    d = np.hypot(xx - sx, (yy - sy) * 1.08)
+    sky = d > r + 0.3
+    c.data[(d <= r + 3.4) & (c.data != I["c3"])] = I["sun_rim"]       # amber band (accent)
+    c.data[d <= r + 0.3] = I["sun_body"]
+    c.data[d <= r - 2.3] = I["sun_core"]
+    # one thin tapered streak across the lower disk, >= .15 L darker than the disk
+    for x in range(sx - 7, sx + 8):
+        c.px(x, sy + 3, "c7")
+    for x in range(sx - 4, sx + 5):
+        c.px(x, sy + 4, "c7")
+
+
+def cirrus(c):
+    sx, sy, r = SUN
     # high cirrus: long thin streaks, pink undersides (quiet, low contrast)
     g = rng(8)
-    for (y, xa, xb) in ((22, 150, 300), (31, 40, 210), (44, 190, 320), (57, 10, 130), (66, 230, 320)):
-        x = xa
+    for (y, xa, xb, col) in ((30, 120, 300, "s2"), (52, 0, 150, "s2")):
+        x = xa + int(g.integers(0, 8))
         while x < xb:
-            run = int(g.integers(8, 30))
+            run = int(g.integers(4, 15))
             dy = int(g.integers(-1, 2))
             for k in range(run):
-                if x + k < min(xb, N):
-                    c.px(x + k, y + dy, "s2" if y < 50 else "s3")
-                    if k % 5 and 2 < k < run - 3:
-                        c.px(x + k, y + dy + 1, "s3" if y < 50 else "s5")
-            x += run + int(g.integers(3, 14))
+                if 0 <= x + k < N:
+                    c.px(x + k, y + dy, col)
+            if run >= 7:                           # 2nd row, 1 px shorter each end (tapered)
+                for k in range(2, run - 2):
+                    c.px(x + k, y + dy + 1, col)
+            x += run + int(g.integers(4, 22))
     # thin altostratus streaks crossing / near the sun (lit undersides)
     g = rng(7)
-    for (y, xa, xb, col, under) in ((141, 168, 247, "c6", "sun_rim"),
-                                    (137, 186, 226, "c7", "s11"),
-                                    (127, 120, 196, "s6", "s9"),
-                                    (118, 214, 292, "s5", "s8")):
+    for (y, xa, xb, col, under) in ((143, 160, 250, "c3", "c3"),
+                                    (127, 126, 186, "s6", "s9"),
+                                    (121, 236, 300, "s5", "s8")):
         x = xa
         while x < xb:
             run = int(g.integers(5, 16))
@@ -326,8 +349,7 @@ def peak_shading(c, x0, top, base_y, cols, seed, snow_depth, k=1.15, haze_rows=6
             # sample the lit state up-slope along the fall line
             xa = int(np.clip(x - depth * 0.45, x0, x0 + len(top) - 1))
             xb = int(np.clip(x + depth * 0.45, x0, x0 + len(top) - 1))
-            la, lb = lit_col[max(xa, 0)], lit_col[max(min(xb, w - 1), 0)]
-            lit = lit_col[x] if depth < 2 else (la if lit_col[x] else (la and lb))
+            lit = lit_col[min(max(int(round(x - depth * 0.6)), 0), w - 1)] if depth >= 2 else lit_col[x]
             snowy = depth < snow_depth[x - x0]
             if snowy:
                 col = cols["snow"] if lit else cols["snow_sh"]
@@ -374,23 +396,24 @@ def far_peaks(c):
     top_l = ridge_profile(-4, 184, [(-4, 128), (16, 118), (34, 112), (50, 102), (62, 96), (74, 86),
                                     (84, 80), (92, 72), (100, 82), (108, 90), (116, 104), (124, 110),
                                     (134, 106), (142, 113), (152, 126), (166, 138), (184, 151)], 0.7, 3)
-    top_l = np.round(HORIZON - (HORIZON - top_l) * 0.8).astype(int)       # keep the summit inside 16:9
-    top_r = ridge_profile(232, 324, [(232, 152), (244, 138), (254, 130), (262, 120), (268, 112),
-                                     (276, 124), (286, 130), (296, 122), (306, 131), (324, 140)], 0.6, 5)
-    cols = dict(sh="fp_sh", lit="fp_lit", snow="fp_snow", snow_sh="c6", dk="fp_dk", haze="s9")
+    top_l = np.round(HORIZON - (HORIZON - top_l) * 0.64).astype(int)      # summit ~y 100: sky above, text zone free
+    top_r = ridge_profile(232, 324, [(232, 152), (244, 142), (254, 137), (262, 131), (268, 126),
+                                     (276, 133), (286, 137), (296, 132), (306, 138), (324, 144)], 0.5, 5)
+    cols = dict(sh="fp_sh", lit="fp_lit", snow="fp_snow", snow_sh="c4", dk="fp_dk", haze="s8")
     top_l = crags(top_l, 61, n=14, hmax=5, wmax=5)
     top_r = crags(top_r, 62, n=6, hmax=4, wmax=4)
-    snow_l = snow_line(-4, 184, 92, 26, 0.24, 11)
-    snow_r = snow_line(232, 324, 268, 15, 0.22, 12)
+    snow_l = snow_line(-4, 184, 92, 17, 0.2, 11)
+    snow_r = snow_line(232, 324, 268, 8, 0.2, 12)
     peak_shading(c, -4, top_l, HORIZON + 2, cols, 21, snow_l, k=1.1, haze_rows=10)
     peak_shading(c, 232, top_r, HORIZON + 2, cols, 22, snow_r, k=1.1, haze_rows=8)
     for x0_, tp in ((-4, top_l), (232, top_r)):
         for i, t in enumerate(tp):
             x = x0_ + i
-            if 0 <= x < N and 0 <= t < N and c.data[t, x] == I["fp_snow"]:
+            if 0 <= x < N and 0 <= t < N and c.data[t, x] in (I["fp_snow"], I["fp_lit"]) \
+                    and i + 1 < len(tp) and tp[i + 1] >= t:
                 c.data[t, x] = I["fp_rim"]
     ribs(c, -4, top_l, HORIZON, 26, 71, "fp_sh", "fp_lit", "fp_dk", "fp_sh")
-    ribs(c, -4, top_l, HORIZON, 12, 72, "c6", "fp_snow", "fp_sh", "c6")
+    ribs(c, -4, top_l, HORIZON, 8, 72, "c4", "fp_snow", "fp_sh", "c4")
     ribs(c, 232, top_r, HORIZON, 10, 73, "fp_sh", "fp_lit", "fp_dk", "fp_sh")
     return c
 
@@ -400,15 +423,15 @@ def mid_peaks(c):
                                     (62, 166), (74, 182), (92, 200)], 0.7, 8)
     top_r = ridge_profile(244, 324, [(244, 190), (262, 172), (276, 160), (286, 150), (294, 146),
                                      (304, 156), (316, 160), (324, 166)], 0.7, 9)
-    cols = dict(sh="c1", lit="c4", snow="c7", snow_sh="c3", dk="c0", haze="c5")
+    cols = dict(sh="c0", lit="c2", snow="c4", snow_sh="c1", dk=None, haze="c3")
     top_l = crags(top_l, 63, n=8, hmax=4, wmax=4)
     top_r = crags(top_r, 64, n=6, hmax=4, wmax=4)
     sn_l = snow_line(-4, 92, 30, 11, 0.2, 13)
     sn_r = snow_line(244, 324, 294, 10, 0.2, 14)
     peak_shading(c, -4, top_l, 192, cols, 31, sn_l, k=1.2, haze_rows=12)
     peak_shading(c, 244, top_r, 192, cols, 32, sn_r, k=1.2, haze_rows=12)
-    ribs(c, -4, top_l, 180, 14, 74, "c1", "c4", "c0", "c2")
-    ribs(c, 244, top_r, 180, 10, 75, "c1", "c4", "c0", "c2")
+    ribs(c, -4, top_l, 180, 6, 74, "c0", "c2", "c1", "c1")
+    ribs(c, 244, top_r, 180, 5, 75, "c0", "c2", "c1", "c1")
     return c
 
 
@@ -444,7 +467,7 @@ def cloud_row(yc, rr, base, seed, towers=()):
         b_ = bill[int(np.clip(x, 0, W - 1))]
         if b_ < 0.38 and base > 0:          # stratus: low, wide, few bumps
             r = max(2, int(rr[0] * 0.8))
-            puffs.append((x, yc + max(1, r // 2), r * 2.2, r * 0.45, g.random() * 0.5, False))
+            puffs.append((x, yc + max(1, r // 2), r * 2.2, max(2.0, r * 0.6), g.random() * 0.5, None))
             x += int(r * g.uniform(2.5, 4))
             continue
         r = int(np.clip(rr[0] + (rr[1] - rr[0]) * (b_ - 0.3) * 1.4 + g.integers(-1, 2), rr[0], rr[1]))
@@ -472,8 +495,11 @@ def cloud_row(yc, rr, base, seed, towers=()):
     puffs.sort(key=lambda p: p[4])
     data = c.data
     shade, body, lit, rim = (CLD[min(base + k, 9)] for k in range(4))
+    mid_tone = CLD[min(base + 2, 9)]
+    lit = CLD[min(base + 3, 9)]
+    rim = CLD[min(base + 4, 9)]
     if base <= 2:          # contrast rises toward the viewer
-        lit, rim = CLD[base + 3], CLD[base + 5]
+        rim = CLD[base + 5]
     data[yc + 1:, :] = shade
     yy, xx = np.mgrid[0:N, 0:W]
     for (px_, cy, rx, ry, _, tower) in puffs:
@@ -492,29 +518,39 @@ def cloud_row(yc, rr, base, seed, towers=()):
         lam = (nx * lx - ny) / math.hypot(lx, 1.0)      # facing the light behind/above
         # distance to the edge in px along y (top edge thickness)
         dpx = (1 - d) * ry
+        sun_side = nx * (1 if (px_ - MARGIN) < sx else -1) > 0     # half facing the sun
+        top = ny < -0.5                                           # ~120 deg cap only
         tone = np.full(d.shape, shade, np.uint8)
         tone[lam > -0.1] = body
-        tone[(lam > 0.5) & (dpx < 2.2)] = lit
-        tone[(lam > 0.62) & (dpx < 0.9)] = rim
-        # sunlight path: only the far rows near the sun column turn warm
+        mid_b = top & (dpx < 3.6 + (X % 5 == 0) + (X % 3 == 1))  # ragged mid band under the rim
+        tone[mid_b] = mid_tone
+        if base < 4:                                       # far rows: rim + mid only (no thin lit dashes)
+            tone[top & (dpx < 2.0)] = lit
+        rim_m = top & ((dpx < 0.95) | (sun_side & (dpx < 1.9)))
+        if tower is None:                                          # stratus: no rim, flat volume
+            rim_m[:] = False
+        tone[rim_m] = rim
+        # sunlight on tops near the sun column only (glints tied to cloud tops)
         dxs = abs((px_ - MARGIN) - sx)
-        warm = math.exp(-(dxs / 30.0) ** 2) * max(0.0, (base - 1.5) / 4.5)
-        top_edge = (lam > 0.55) & (dpx < 0.9)
-        if warm > 0.5:
-            tone[top_edge] = I["sun_rim"]
-            tone[(lam > 0.5) & (dpx >= 0.9) & (dpx < 2.2)] = I["w1"]
-        elif warm > 0.25:
-            tone[top_edge] = I["w1"]
-        elif warm > 0.1:
-            tone[top_edge] = I["w0"]
-        elif warm > 0.04:
-            tone[top_edge] = CLD[min(base + 4, 9)]
+        warm = math.exp(-(dxs / 24.0) ** 2) * max(0.0, (base - 1.5) / 4.5)
+        if warm > 0.45:
+            tone[rim_m] = I["sun_rim"]
+        elif warm > 0.22:
+            tone[rim_m] = I["w1"]
+        elif warm > 0.08:
+            tone[rim_m] = I["w0"]
         if tower:   # heaps rising higher catch more light: brighter, warmer rims
-            tone[(lam > 0.3) & (dpx < 3.5) & (lam <= 0.62)] = lit
-            tone[(lam > 0.45) & (dpx < 1.6)] = CLD[min(base + 4, 8)]
-            tone[(lam > 0.62) & (dpx < 0.9)] = I["w1"] if dxs < 40 else (I["w0"] if dxs < 80 else CLD[8])
+            tone[top & (dpx < 3.5)] = lit
+            tone[rim_m] = I["w1"] if dxs < 40 else (I["w0"] if dxs < 80 else CLD[8])
         sub = data[y0:y1, x0:x1]
         sub[inside] = tone[inside]
+    # delete rim/glint runs without >= 2 px of cloud body right below them
+    lightc = np.array(sorted({lit, rim, I["sun_rim"], I["w1"], I["w0"], CLD[8]}))
+    isl = np.isin(data, lightc)
+    body_below = np.zeros_like(isl)
+    body_below[:-2] = (~np.isin(data[1:-1], lightc) & (data[1:-1] != TRANSPARENT)) | isl[1:-1]
+    body_below[:-2] &= ~np.isin(data[2:], lightc) & (data[2:] != TRANSPARENT)
+    data[isl & ~body_below] = mid_tone
     despeckle(data, keep={I["sun_rim"]})
     return c
 
@@ -569,14 +605,18 @@ def near_ridge(c):
     paint(c, gul, SKY[0])
     paint(c, pr & ~rim_r, SKY[0])
     # left near spur
-    top_l = ridge_profile(-4, 200, [(-4, 200), (24, 204), (52, 210), (80, 218), (104, 224), (122, 227),
+    top_l = ridge_profile(-4, 200, [(-4, 206), (24, 210), (52, 215), (80, 222), (104, 226), (122, 228),
                                      (136, 229), (142, 233), (148, 244), (156, 252), (162, 266), (172, 278),
                                      (180, 296), (192, 330)],
                           0.45, 43)
-    top_l = crags(top_l, 65, n=10, hmax=4, wmax=4, zone=(100, 190))
+    top_l = crags(top_l, 65, n=10, hmax=4, wmax=4, zone=(150, 190))
+    # rock outcrop the traveller stands on (foot ~y 204, inside the 9:16 safe area)
+    xs_ = np.arange(-4, -4 + len(top_l))
+    out = np.interp(xs_, [100, 110, 116, 122, 124, 133, 136, 140, 146, 152], [228, 222, 215, 210, 205, 205, 209, 216, 229, 242])
+    top_l = np.where((xs_ >= 96) & (xs_ <= 152), np.minimum(top_l, np.round(out)).astype(int), top_l)
     ml = fill_below((h, w), -4, top_l)
     # cliff face: jag the right edge of the steep part (rows 232-300)
-    for y in range(232, 300):
+    for y in range(208, 300):
         xe = np.nonzero(ml[y])[0]
         if len(xe):
             e = xe.max()
@@ -640,10 +680,27 @@ def traveller(c, x, foot_y):
     for j, row in enumerate(TRAVELLER):
         for i in range(len(row) - 1, -1, -1):
             if row[i] == "#":
-                c.px(x + i, foot_y - h + 1 + j, "c7" if j < 4 else "c5")
+                c.px(x + i, foot_y - h + 1 + j, "w0" if j < 4 else "c6")
                 break
-    c.px(x + 2, foot_y - h + 1, "c7")
-    c.px(x + 3, foot_y - h + 1, "c7")
+    c.px(x + 3, foot_y - h + 1, "w0")
+
+
+def foreground_tips():
+    """Near-black pine tips rising from the bottom edge (rows ~285-320):
+    a dark anchor for the 9:16 crop, invisible in 16:9."""
+    c = Canvas(N, N, PAL)
+    g = rng(77)
+    m = np.zeros((N, N), bool)
+    for x, hh in ((64, 24), (72, 32), (79, 22), (86, 36), (93, 26), (101, 16), (224, 18), (232, 28),
+                  (240, 38), (247, 26), (255, 32), (264, 22)):
+        pine_mask(m, x, N + 4, hh + 6, g)
+    c.data[m] = I["n0"]
+    rim = m & ~np.roll(m, -1, axis=1) & (np.arange(N)[:, None] < 312)
+    c.data[rim] = I["n2"]
+    return c
+
+
+FG = foreground_tips()
 
 
 def compose(rows, frame=0, static_back=None, static_mid=None, static_near=None):
@@ -651,18 +708,22 @@ def compose(rows, frame=0, static_back=None, static_mid=None, static_near=None):
     c = static_back.copy()
     for k, (row, spec) in enumerate(zip(rows, ROWS)):
         amp = spec[3]
-        off = int(round(amp * math.sin(2 * math.pi * frame / 96 + 0.35 * k))) if amp else 0
+        u = (frame / 96 + k * (96 / 7) / 96) % 1.0
+        tri_ = 4 * abs(u - 0.5) - 1                       # constant speed, no stall
+        off = int(round(amp * tri_)) if amp else 0
         c.blit(row.crop(MARGIN - off, 0, N, N), 0, 0)
         if k == 4:
             c.blit(static_mid, 0, 0)
         if k == 9:
             c.blit(static_near, 0, 0)
+    c.blit(FG, 0, 0)
     return c
 
 
 def build_static():
     back = sky_layer()
-    sun_layer(back)
+    cirrus(back)
+    sun_disk(back)
     far_peaks(back)
     despeckle(back.data, keep={I["sun_rim"], I["sun_body"], I["sun_core"]})
     mid = Canvas(N, N, PAL)
@@ -670,15 +731,15 @@ def build_static():
     despeckle(mid.data)
     near = Canvas(N, N, PAL)
     _, top_l = near_ridge(near)
-    traveller(near, 127, int(top_l[131]) )
+    traveller(near, 126, int(top_l[130 + 4]) - 1)
     return back, mid, near
 
 
 # ---- motion ---------------------------------------------------------------
 from studio.fx.cycle import CycleSpec, add_cycle_slots, apply_cycles  # noqa: E402
 
-WISP_MID = ["c4"] * 5 + ["c5"] * 3 + ["c6"] * 3 + ["c5"] * 2 + ["c4"] * 3
-WISP_FAR = ["s8"] * 4 + ["s9"] * 4 + ["c8"] * 2 + ["s9"] * 3 + ["s8"] * 3
+WISP_MID = ["s7"] * 5 + ["s8"] * 4 + ["s9"] * 2 + ["s8"] * 2 + ["s7"] * 3
+WISP_FAR = ["s7"] * 4 + ["s8"] * 4 + ["s9"] * 3 + ["s8"] * 2 + ["s7"] * 3
 PALC, SLOTS = add_cycle_slots(PAL, {"wisp_mid": WISP_MID, "wisp_far": WISP_FAR})
 FOLD = np.arange(256, dtype=np.uint8)
 FOLD[len(PAL):len(PALC)] = [PAL.index(h) for h in PALC.colors[len(PAL):]]
@@ -706,8 +767,8 @@ def wisp_band(c, only_idx, y0, y1, x0, x1, slots, seed):
 
 
 BIRDS = [  # x0, y0, Ax, Ay, a, b, phase, flap offset
-    (232, 104, 9, 3, 1, 2, 0.0, 0), (241, 99, 7, 2, 1, 1, 0.3, 2), (224, 110, 6, 3, 1, 2, 0.6, 1)]
-FLAP = [["x.x", ".x."], ["xxx"], [".x.", "x.x"], ["xxx"]]
+    (250, 122, 9, 2, 1, 2, 0.0, 0), (259, 118, 7, 2, 1, 1, 0.3, 2), (242, 126, 6, 2, 1, 2, 0.6, 1)]
+FLAP = [["x.x", ".x."], ["xxx"], [".x.", "x.x"], ["xxx"]]   # 24-frame flap cycle (3rd period)
 
 
 def draw_birds(c, f):
@@ -725,11 +786,9 @@ def draw_birds(c, f):
 def frames_all():
     rows = build_rows()
     back, mid, near = build_static()
-    wisp_band(mid, {I["c1"], I["c4"], I["c0"], I["c2"]}, 166, 170, -4, 92, SLOTS["wisp_mid"], 91)
-    wisp_band(mid, {I["c1"], I["c4"], I["c0"], I["c2"], I["c3"], I["c7"]}, 170, 174, 244, 324, SLOTS["wisp_mid"], 92)
-    far_ids = {I[k] for k in ("fp_sh", "fp_lit", "fp_dk", "fp_snow", "c6")}
-    wisp_band(back, far_ids, 140, 144, 0, 184, SLOTS["wisp_far"], 93)
-    wisp_band(back, far_ids, 143, 147, 232, 320, SLOTS["wisp_far"], 94)
+    far_ids = {I[k] for k in ("fp_sh", "fp_lit", "fp_dk", "fp_snow", "c4", "s8")}
+    wisp_band(back, far_ids, 145, 148, 0, 184, SLOTS["wisp_far"], 93)
+    wisp_band(back, far_ids, 146, 149, 232, 320, SLOTS["wisp_mid"], 94)
     out = []
     for f in range(96):
         c = compose(rows, f, back, mid, near)
@@ -766,7 +825,7 @@ def still():
     return frames_all()[0]
 
 
-TEXT16 = (100, 22, 120, 30)      # quiet sky band for lyrics in the 16:9 crop (crop coords)
+TEXT16 = (110, 6, 140, 36)      # quiet sky band for lyrics in the 16:9 crop (crop coords)
 FOCAL16 = (176, 55, 60, 40)      # sun + its cloud-top glints (crop coords)
 
 
@@ -777,11 +836,13 @@ def report(frames):
     m = frames[0]
     h16 = [f.crop(0, CROP, N, 180) for f in frames]
     v916 = [f.crop(CROP, 0, 180, N) for f in frames]
-    lines = ["# cloud-sea v1 review (all numbers on the 1x art)", ""]
-    rep = review(h16, "scene", max_colors=48, focal=FOCAL16)
-    lines += ["## studio.review(kind='scene', max_colors=48) on the 16:9 loop", str(rep), ""]
+    lines = ["# cloud-sea v2 review (all numbers on the 1x art)", ""]
+    for nm, fr, foc in (("16:9 loop", h16, FOCAL16), ("9:16 loop", v916, (106, 125, 60, 40)),
+                        ("master", frames, (176, 125, 60, 40))):
+        rep = review(fr, "cinematic", mood="day", focal=foc)
+        lines += [f"## studio.review(kind='cinematic', mood='day') on the {nm}", str(rep), ""]
     for name, fr, foc, txt in (("16:9 (320x180)", h16, FOCAL16, TEXT16),
-                               ("9:16 (180x320)", v916, (106, 125, 60, 40), (30, 92, 120, 30)),
+                               ("9:16 (180x320)", v916, (106, 125, 60, 40), (40, 76, 140, 36)),
                                ("master 320x320", frames, None, None)):
         d = measure(fr[0], focal=foc, text=txt)
         d.update(motion(fr))

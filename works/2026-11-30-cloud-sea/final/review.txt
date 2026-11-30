@@ -1,117 +1,199 @@
-# cloud-sea v1 review (all numbers on the 1x art)
+# cloud-sea v2 review (all numbers on the 1x art)
 
-## studio.review(kind='scene', max_colors=48) on the 16:9 loop
-review scene 320x180 x96 frames: OK (8 pass, 4 warn, 0 fail)
-  [WARN] colors: 34 (pass<=16, fail>48)
+## studio.review(kind='cinematic', mood='day') on the 16:9 loop
+review cinematic 320x180 x96 frames: OK (23 pass, 4 warn, 0 fail)
+  [PASS] colors: 33 (pass<=48, fail>64)
   [PASS] palette: 1 - indexed to 'cloud-sea' (no reference given)
-  [PASS] orphans: 0.0026 (pass<0.5% of opaque px)
-  [PASS] specks: 0.0114 (1-2px components, warn>3%)
-  [PASS] elbows: 100 (pass<=0.2% of px)
-  [WARN] silhouette: 2.52 (focal vs surroundings, pass>=3.0) - focal (176, 55, 60, 40)
-  [PASS] values: 0.629 (L p95-p5, pass>=0.45) - 4/5 value levels used
-  [WARN] thumbnail: 0.142 (focal vs ring dL at 80x45, pass>0.15)
-  [PASS] safe_zone: 0 (inside x18-277 y10-135) - 1 box(es) inside
-  [WARN] banding: 19 (hotspots, warn>4) - e.g. at [(200, 69), (212, 79), (73, 97)]
+  [PASS] orphans: 0.0024 (pass<0.5% of opaque px)
+  [PASS] specks: 0.0097 (1-2px components, warn>3%)
+  [PASS] elbows: 76 (pass<=0.2% of px)
+  [WARN] silhouette: 2.98 (focal vs surroundings, pass>=3.0) - focal (176, 55, 60, 40)
+  [PASS] values: 0.549 (L p95-p5, pass>=0.45) - 4/5 value levels used
+  [PASS] thumbnail: 0.156 (focal vs ring dL at 80x45, pass>0.15)
+  [PASS] safe_zone: 0 (inside x16-304 y9-171) - 1 box(es) inside
+  [PASS] banding: 4 (hotspots, warn>4) - e.g. at [(299, 67), (135, 140), (301, 142)]
   [SKIP] pillow:  - sprites only
   [PASS] loop_seam: 0 (pass<=0.25, fail>1.0)
   [PASS] flicker: 0 (px toggling for >=6 frames)
-  (craft thresholds are uncalibrated guesses)
+  [WARN] dark_share: 0.11 (L<0.25 share, pass 3%-10% (dark anchor) [day])
+  [PASS] highlight_share: 0.0266 (L>0.75 share [day]) - no limit by day
+  [WARN] key_value: 0.81 (p99 L in 0.85-1.0 [day]) - median 0.446
+  [PASS] floor: 0.131 (p05 L >= 0.1 (H.264-safe))
+  [WARN] mood_colors: 29 (colours >=0.2% area in 32-48 [day])
+  [PASS] dominant_hue: 0.95 (chroma in best 90deg arc, pass>=0.8) - hue 317.5
+  [PASS] saturation: 0.0056 (C>0.12 share, pass<=15%) - shadow C 0.0415
+  [PASS] accent_share: 0.0073 (C>=0.1&L>=0.55 area, pass 0.2%-1%) - C 0.145 L 0.819
+  [PASS] accent_contrast: 0.373 (accent L - median L, pass>=0.35)
+  [PASS] accent_hue: 112 (vs dominant: <30 or >100 deg) - complement-ish
+  [PASS] light_sources: 1 (exactly 1 accent light)
+  [PASS] focal_contrast: 0.45 (focal p95 L - ring median, pass>=0.35)
+  [PASS] focal_light: 1 (top-1% L px inside focal, pass>=60%)
+  [PASS] motion: 0.005 (px changing per frame, pass<=6%)
+  [PASS] pulse: 2.63 (busiest step / mean step of changed px, warn>3.0)
+  stats: mood_auto=day, median_L=0.446, p05_L=0.131, p99_L=0.81, dark=0.11, dark40=0.339, high=0.0266, colors=29, hichroma=0.0056, shadow_C=0.0415, dominant=0.95, dominant_hue=318, accent_area=0.0073, accent_C=0.145, accent_L=0.819, accent_dL=0.373, accent_hue_delta=112, lights=1, focal_contrast=0.45, focal_light=1, motion=0.005, pulse=2.63, mood=day
+  (cinematic targets: reference-study.md §2 [M]; craft ones are guesses)
+
+## studio.review(kind='cinematic', mood='day') on the 9:16 loop
+review cinematic 180x320 x96 frames: OK (22 pass, 5 warn, 0 fail)
+  [PASS] colors: 33 (pass<=48, fail>64)
+  [PASS] palette: 1 - indexed to 'cloud-sea' (no reference given)
+  [PASS] orphans: 0.0013 (pass<0.5% of opaque px)
+  [PASS] specks: 0.007 (1-2px components, warn>3%)
+  [PASS] elbows: 48 (pass<=0.2% of px)
+  [WARN] silhouette: 2.98 (focal vs surroundings, pass>=3.0) - focal (106, 125, 60, 40)
+  [PASS] values: 0.549 (L p95-p5, pass>=0.45) - 4/5 value levels used
+  [PASS] thumbnail: 0.153 (focal vs ring dL at 45x80, pass>0.15)
+  [PASS] safe_zone: 0 (inside x9-171 y16-304) - 1 box(es) inside
+  [WARN] banding: 6 (hotspots, warn>4) - e.g. at [(65, 210), (124, 279), (26, 278)]
+  [SKIP] pillow:  - sprites only
+  [PASS] loop_seam: 0 (pass<=0.25, fail>1.0)
+  [PASS] flicker: 0 (px toggling for >=6 frames)
+  [WARN] dark_share: 0.106 (L<0.25 share, pass 3%-10% (dark anchor) [day])
+  [PASS] highlight_share: 0.0226 (L>0.75 share [day]) - no limit by day
+  [WARN] key_value: 0.81 (p99 L in 0.85-1.0 [day]) - median 0.369
+  [PASS] floor: 0.131 (p05 L >= 0.1 (H.264-safe))
+  [WARN] mood_colors: 28 (colours >=0.2% area in 32-48 [day])
+  [PASS] dominant_hue: 0.955 (chroma in best 90deg arc, pass>=0.8) - hue 317.5
+  [PASS] saturation: 0.0056 (C>0.12 share, pass<=15%) - shadow C 0.0537
+  [PASS] accent_share: 0.0073 (C>=0.1&L>=0.55 area, pass 0.2%-1%) - C 0.145 L 0.819
+  [PASS] accent_contrast: 0.45 (accent L - median L, pass>=0.35)
+  [PASS] accent_hue: 112 (vs dominant: <30 or >100 deg) - complement-ish
+  [PASS] light_sources: 1 (exactly 1 accent light)
+  [PASS] focal_contrast: 0.45 (focal p95 L - ring median, pass>=0.35)
+  [PASS] focal_light: 1 (top-1% L px inside focal, pass>=60%)
+  [PASS] motion: 0.0072 (px changing per frame, pass<=6%)
+  [PASS] pulse: 2.12 (busiest step / mean step of changed px, warn>3.0)
+  stats: mood_auto=night, median_L=0.369, p05_L=0.131, p99_L=0.81, dark=0.106, dark40=0.525, high=0.0226, colors=28, hichroma=0.0056, shadow_C=0.0537, dominant=0.955, dominant_hue=318, accent_area=0.0073, accent_C=0.145, accent_L=0.819, accent_dL=0.45, accent_hue_delta=112, lights=1, focal_contrast=0.45, focal_light=1, motion=0.0072, pulse=2.12, mood=day
+  (cinematic targets: reference-study.md §2 [M]; craft ones are guesses)
+
+## studio.review(kind='cinematic', mood='day') on the master
+review cinematic 320x320 x96 frames: OK (21 pass, 6 warn, 0 fail)
+  [PASS] colors: 33 (pass<=48, fail>64)
+  [PASS] palette: 1 - indexed to 'cloud-sea' (no reference given)
+  [PASS] orphans: 0.0016 (pass<0.5% of opaque px)
+  [PASS] specks: 0.0073 (1-2px components, warn>3%)
+  [PASS] elbows: 94 (pass<=0.2% of px)
+  [WARN] silhouette: 2.98 (focal vs surroundings, pass>=3.0) - focal (176, 125, 60, 40)
+  [PASS] values: 0.489 (L p95-p5, pass>=0.45) - 4/5 value levels used
+  [PASS] thumbnail: 0.154 (focal vs ring dL at 80x80, pass>0.15)
+  [PASS] safe_zone: 0 (inside x16-304 y16-304) - 1 box(es) inside
+  [WARN] banding: 14 (hotspots, warn>4) - e.g. at [(299, 137), (135, 210), (301, 212)]
+  [SKIP] pillow:  - sprites only
+  [PASS] loop_seam: 0 (pass<=0.25, fail>1.0)
+  [PASS] flicker: 0 (px toggling for >=6 frames)
+  [WARN] dark_share: 0.117 (L<0.25 share, pass 3%-10% (dark anchor) [day])
+  [PASS] highlight_share: 0.015 (L>0.75 share [day]) - no limit by day
+  [WARN] key_value: 0.8 (p99 L in 0.85-1.0 [day]) - median 0.351
+  [PASS] floor: 0.131 (p05 L >= 0.1 (H.264-safe))
+  [WARN] mood_colors: 28 (colours >=0.2% area in 32-48 [day])
+  [PASS] dominant_hue: 0.97 (chroma in best 90deg arc, pass>=0.8) - hue 321.5
+  [PASS] saturation: 0.0031 (C>0.12 share, pass<=15%) - shadow C 0.054
+  [PASS] accent_share: 0.0041 (C>=0.1&L>=0.55 area, pass 0.2%-1%) - C 0.145 L 0.819
+  [PASS] accent_contrast: 0.468 (accent L - median L, pass>=0.35)
+  [PASS] accent_hue: 108 (vs dominant: <30 or >100 deg) - complement-ish
+  [PASS] light_sources: 1 (exactly 1 accent light)
+  [PASS] focal_contrast: 0.45 (focal p95 L - ring median, pass>=0.35)
+  [WARN] focal_light: 0.358 (top-1% L px inside focal, pass>=60%)
+  [PASS] motion: 0.007 (px changing per frame, pass<=6%)
+  [PASS] pulse: 2.1 (busiest step / mean step of changed px, warn>3.0)
+  stats: mood_auto=night, median_L=0.351, p05_L=0.131, p99_L=0.8, dark=0.117, dark40=0.584, high=0.015, colors=28, hichroma=0.0031, shadow_C=0.054, dominant=0.97, dominant_hue=322, accent_area=0.0041, accent_C=0.145, accent_L=0.819, accent_dL=0.468, accent_hue_delta=108, lights=1, focal_contrast=0.45, focal_light=0.358, motion=0.007, pulse=2.1, mood=day
+  (cinematic targets: reference-study.md §2 [M]; craft ones are guesses)
 
 ## 16:9 (320x180)
-colours_used             34
-colours_ge_0.2pct        30
-pct_L<0.25               10.465
-pct_L<0.40               16.003
-pct_L>0.75               6.380
+colours_used             33
+colours_ge_0.2pct        29
+pct_L<0.25               11.038
+pct_L<0.40               33.882
+pct_L>0.75               2.665
 L_min                    0.131
 L_p05                    0.131
-L_med                    0.479
-L_p99                    0.871
-C_mean                   0.073
-C_dark                   0.039
-C_light                  0.079
-pct_C>0.12               0.481
-hue_family_90            0.916
+L_med                    0.446
+L_p99                    0.810
+C_mean                   0.072
+C_dark                   0.042
+C_light                  0.083
+pct_C>0.12               0.557
+hue_family_90            0.950
 hue_centre               318
-accent_pct               0.481
-accent_C                 0.142
-accent_L                 0.791
-accent_h                 56.248
-accent_minus_median_L    0.311
-accent_vs_family_deg     98.248
-accent_bbox              (185, 65, 232, 105)
-edge_mean                0.298
-top1pct_in_focal         0.927
-edge_focal_ratio         1.485
-edge_text_ratio          0.662
-L_text_mean              0.599
-dark<0.2_bottom20        38.299
-motion_mean_pct          0.666
-motion_max_pct           2.160
-ever_changed_pct         18.283
+accent_pct               0.557
+accent_C                 0.157
+accent_L                 0.800
+accent_h                 67.949
+accent_minus_median_L    0.354
+accent_vs_family_deg     109.949
+accent_bbox              (188, 63, 231, 102)
+edge_mean                0.269
+top1pct_in_focal         0.358
+edge_focal_ratio         1.632
+edge_text_ratio          0.212
+L_text_mean              0.374
+dark<0.2_bottom20        42.405
+motion_mean_pct          0.502
+motion_max_pct           1.319
+ever_changed_pct         15.122
 loop_seam_score          0.000
 
 ## 9:16 (180x320)
-colours_used             35
-colours_ge_0.2pct        30
-pct_L<0.25               7.389
-pct_L<0.40               40.767
-pct_L>0.75               5.632
+colours_used             33
+colours_ge_0.2pct        28
+pct_L<0.25               10.597
+pct_L<0.40               52.490
+pct_L>0.75               2.255
 L_min                    0.131
 L_p05                    0.131
-L_med                    0.420
-L_p99                    0.871
-C_mean                   0.071
-C_dark                   0.052
-C_light                  0.079
-pct_C>0.12               0.481
-hue_family_90            0.925
+L_med                    0.369
+L_p99                    0.810
+C_mean                   0.068
+C_dark                   0.054
+C_light                  0.084
+pct_C>0.12               0.557
+hue_family_90            0.955
 hue_centre               318
-accent_pct               0.481
-accent_C                 0.142
-accent_L                 0.791
-accent_h                 56.248
-accent_minus_median_L    0.371
-accent_vs_family_deg     98.248
-accent_bbox              (115, 135, 162, 175)
-edge_mean                0.268
-top1pct_in_focal         0.927
-edge_focal_ratio         1.651
-edge_text_ratio          0.736
-L_text_mean              0.599
-dark<0.2_bottom20        14.722
-motion_mean_pct          0.721
-motion_max_pct           1.660
-ever_changed_pct         20.135
+accent_pct               0.557
+accent_C                 0.157
+accent_L                 0.800
+accent_h                 67.949
+accent_minus_median_L    0.431
+accent_vs_family_deg     109.949
+accent_bbox              (118, 133, 161, 172)
+edge_mean                0.222
+top1pct_in_focal         0.475
+edge_focal_ratio         1.975
+edge_text_ratio          0.256
+L_text_mean              0.374
+dark<0.2_bottom20        24.931
+motion_mean_pct          0.716
+motion_max_pct           1.517
+ever_changed_pct         17.542
 loop_seam_score          0.000
 
 ## master 320x320
-colours_used             35
-colours_ge_0.2pct        29
-pct_L<0.25               9.541
-pct_L<0.40               46.571
-pct_L>0.75               3.589
+colours_used             33
+colours_ge_0.2pct        28
+pct_L<0.25               11.680
+pct_L<0.40               58.438
+pct_L>0.75               1.499
 L_min                    0.131
 L_p05                    0.131
-L_med                    0.410
-L_p99                    0.859
-C_mean                   0.070
-C_dark                   0.052
-C_light                  0.079
-pct_C>0.12               0.271
-hue_family_90            0.950
+L_med                    0.351
+L_p99                    0.800
+C_mean                   0.067
+C_dark                   0.054
+C_light                  0.083
+pct_C>0.12               0.313
+hue_family_90            0.970
 hue_centre               318
-accent_pct               0.271
-accent_C                 0.142
-accent_L                 0.791
-accent_h                 56.248
-accent_minus_median_L    0.381
-accent_vs_family_deg     98.248
-accent_bbox              (185, 135, 232, 175)
-edge_mean                0.256
-dark<0.2_bottom20        13.647
-motion_mean_pct          0.696
-motion_max_pct           1.851
-ever_changed_pct         18.877
+accent_pct               0.313
+accent_C                 0.157
+accent_L                 0.800
+accent_h                 67.949
+accent_minus_median_L    0.449
+accent_vs_family_deg     109.949
+accent_bbox              (188, 133, 231, 172)
+edge_mean                0.210
+dark<0.2_bottom20        21.680
+motion_mean_pct          0.698
+motion_max_pct           1.468
+ever_changed_pct         16.723
 loop_seam_score          0.000
 
