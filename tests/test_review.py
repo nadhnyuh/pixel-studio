@@ -250,3 +250,100 @@ def test_cinematic_motion_and_pulse():
     rep = review(fr, "cinematic")
     assert 0 < rep.stats["motion"] <= 0.06 and rep.status("motion") == "pass"
     assert rep.status("loop_seam") == "pass"
+
+
+# ------------------------------------------------- cinematic: scene-level checks
+def _textured(pal_name="mood-night-blue-snow"):
+    """Night frame with a noisy ground so stripes/rings stand out; one lamp."""
+    from studio.palette import load_palette
+    p = load_palette(pal_name)
+    c = Canvas(320, 180, p, fill="amb_2")
+    c.noise_fill((0, 0, 320, 180), ["amb_1", "amb_2", "amb_3"], seed=1, density=1.0)
+    c.rect(200, 44, 12, 12, "acc_0")
+    c.rect(202, 46, 8, 8, "acc_1")
+    c.rect(204, 48, 4, 4, "acc_2")
+    return c
+
+
+def test_cinematic_target_rings_fail_and_pass():
+    from studio.palette import load_palette
+    p = load_palette("mood-night-blue-snow")
+    c = Canvas(320, 180, p, fill="amb_0")
+    for r, col in ((80, "amb_2"), (60, "amb_3"), (42, "key_1"), (24, "key_2"), (8, "acc_2")):
+        c.circle(160, 90, r, col, fill=True)
+    bad = review(c, "cinematic")
+    assert bad.status("target_rings") == "warn" and bad["target_rings"].value >= 3
+    assert review(_night(), "cinematic").status("target_rings") == "pass"
+
+
+def test_cinematic_straight_band_fail_and_pass():
+    bad = _textured()
+    bad.rect(0, 120, 320, 3, "amb_4")                      # ruler stripe through noise
+    rep = review(bad, "cinematic")
+    assert rep.status("straight_band") == "warn" and rep["straight_band"].value >= 1
+    assert review(_textured(), "cinematic").status("straight_band") == "pass"
+    assert review(_night(), "cinematic").status("straight_band") == "pass"   # flat fills: no stripe
+    m = np.zeros((180, 320), bool)
+    m[120:123] = True                                      # same stripe declared as FX
+    assert review(bad, "cinematic", mask=m).status("straight_band") == "pass"
+
+
+def test_cinematic_outshine_pass_and_skip_without_accent():
+    from studio.palette import load_palette
+    p = load_palette("mood-night-blue-snow")
+    assert review(_night(), "cinematic").status("outshine") == "pass"
+    assert review(Canvas(320, 180, p, fill="amb_2"), "cinematic").status("outshine") == "skip"
+
+
+def test_cinematic_outshine_flags_snow_brighter_than_lamp():
+    from studio.palette import Palette
+    pal = Palette("t", ["#101828", "#c2410c", "#ffd9a0", "#f4f4f4", "#202838"],
+                  ["bg", "amber", "core", "snow", "mid"], {})
+    c = Canvas(200, 120, pal, fill="bg")
+    c.rect(150, 20, 8, 8, "amber")
+    c.rect(152, 22, 4, 4, "core")
+    ok = review(c, "cinematic")
+    assert ok.status("outshine") == "pass"
+    c.rect(20, 70, 60, 30, "snow")                          # snow pane brighter than the lamp
+    assert review(c, "cinematic").status("outshine") == "warn"
+
+
+def test_cinematic_motion_below_2_percent_warns():
+    c = _night()
+    still = [c.copy() for _ in range(6)]
+    assert review(still, "cinematic").status("motion") == "warn"
+    moving = [c.copy() for _ in range(6)]
+    for i, f in enumerate(moving):
+        f.rect(10 + i, 10, 2, 2, "key_3")                   # ~0.01% change per frame
+    rep = review(moving, "cinematic")
+    assert rep.stats["motion"] < 0.02 and rep.status("motion") == "warn"
+    assert "still" in rep["motion"].note
+
+
+def test_cinematic_text_clutter_fail_and_pass():
+    from studio.font import draw_text
+    clean = _night()
+    draw_text(clean, "hello", 20, 150, "key_3")
+    box = [(18, 148, 60, 14)]
+    assert review(clean, "cinematic", text=box).status("text_clutter") == "pass"
+    busy = _textured()
+    busy.noise_fill((18, 148, 60, 14), ["amb_0", "amb_1", "amb_2", "amb_3", "amb_4", "key_1",
+                                       "key_2", "key_3"], seed=2, density=1.0)
+    rep = review(busy, "cinematic", text=box)
+    assert rep.status("text_clutter") == "warn" and rep["text_clutter"].value > 5
+    assert review(clean, "cinematic").status("text_clutter") == "skip"
+
+
+def test_cinematic_orphan_fx_mask_fail_and_pass():
+    c = _night()
+    c.px(30, 30, "key_3")                                   # an orphan, not rain
+    speck = np.zeros((180, 320), bool)
+    speck[::7, ::7] = True                                  # sparse particle mask
+    assert review(c, "cinematic", mask=speck).status("orphan_fx_mask") == "pass"
+    area = np.zeros((180, 320), bool)
+    area[10:60, 10:80] = True                               # a block declared "FX" hides it
+    rep = review(c, "cinematic", mask=area)
+    assert rep.status("orphan_fx_mask") == "warn" and rep["orphan_fx_mask"].value >= 1
+    big = np.ones((180, 320), bool)
+    assert review(_night(), "cinematic", mask=big).status("orphan_fx_mask") == "warn"
+    assert review(c, "cinematic").status("orphan_fx_mask") == "skip"

@@ -93,6 +93,14 @@ LIGHTS = (1, 3, 5)             #: sources: ==1 pass, <=3 warn (0 warns too), >5 
 FOCAL_CONTRAST = (0.35, 0.25)  #: focal p95 L - ring median L >=
 FOCAL_LIGHT = 0.60             #: share of the top-1% L px inside the focal box (techniques §12)
 MOTION = (0.06, 0.15)          #: mean share of px changing per frame <= (ref: <6% in most scenes)
+MOTION_MIN = 0.02              #: cinematic loops: < 2% of px changing reads as a still (warn)
+RINGS_MIN = 3                  #: concentric annuli around the brightest spot = a target
+BAND_FULL = 0.95               #: a row/col this uniform = "pure"; thin pure runs are straight bands
+BAND_THICK = 8                 #: ... a pure run up to this many rows/cols thick
+OUTSHINE_AREA = 0.002          #: neutral px as bright as the accent peak, share of frame
+CLUTTER_COLORS = 5             #: colours >=2% of a text box above this = busy backdrop
+CLUTTER_BRIGHT = 0.35          #: share of L>HIGH_L px in a text box
+MASK_SHARE = 0.12              #: an FX mask covering more than this hides orphan checks
 PULSE = 3.0                    #: warn if the busiest step changes > this x the mean step
                                #: (everything blinking together; steady rain/water flow ~1)
 BAND_MAX_RUN = 3                            #: runs this short can form bands
@@ -560,7 +568,7 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         add(Check("loop_seam", SKIP, None, "", "single image"))
         add(Check("flicker", SKIP, None, "", "single image"))
     if kind == "cinematic":
-        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood)
+        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood, ex, text)
     return rep
 
 
@@ -692,7 +700,7 @@ def cinematic_stats(canvas_or_frames, bg: str | None = None, focal=None) -> dict
     return st
 
 
-def _cinematic_checks(rep, frames, bg, focal, mood):
+def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None):
     st = cinematic_stats(frames, bg, focal)
     mood = mood or st["mood_auto"]
     if mood not in ("night", "day"):
@@ -752,11 +760,128 @@ def _cinematic_checks(rep, frames, bg, focal, mood):
         add(Check("focal_light", PASS if st["focal_light"] >= FOCAL_LIGHT else WARN, st["focal_light"],
                   f"top-1% L px inside focal, pass>={FOCAL_LIGHT:.0%}"))
     if "motion" in st:
-        add(Check("motion", PASS if st["motion"] <= MOTION[0] else WARN, st["motion"],
-                  f"px changing per frame, pass<={MOTION[0]:.0%}",
-                  "reads as a still" if st["motion"] == 0 else ""))
+        ok_m = MOTION_MIN <= st["motion"] <= MOTION[0]
+        add(Check("motion", PASS if ok_m else WARN, st["motion"],
+                  f"px changing per frame, pass {MOTION_MIN:.0%}-{MOTION[0]:.0%}",
+                  "reads as a still" if st["motion"] < MOTION_MIN else ""))
         add(Check("pulse", PASS if st["pulse"] <= PULSE else WARN, st["pulse"],
                   f"busiest step / mean step of changed px, warn>{PULSE}"))
+    _scene_checks(rep, frames, bg, ex, text)
+
+
+def _target_rings(L, data) -> tuple[int, tuple]:
+    """Colours that form closed annuli around the brightest spot (a "bullseye":
+    the lamp glow / light ramp painted as the whole scene). Returns
+    (rings, centre)."""
+    h, w = data.shape
+    top = L >= np.percentile(L, 99.5)
+    ys, xs = np.nonzero(top)
+    cy, cx = float(ys.mean()), float(xs.mean())
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - cx, yy - cy)
+    sector = ((np.arctan2(yy - cy, xx - cx) + np.pi) / (2 * np.pi) * 12).astype(int) % 12
+    n = 0
+    for col in np.unique(data):
+        m = data == col
+        if m.sum() < 0.005 * m.size:
+            continue
+        rr = r[m]
+        if rr.mean() < 3 or rr.std() / rr.mean() > 0.3:
+            continue
+        if np.unique(sector[m]).size >= 8:
+            n += 1
+    return n, (round(cx), round(cy))
+
+
+def _straight_bands(data, ex) -> list:
+    """Thin runs of rows/columns that are one colour edge to edge while a
+    neighbouring row/column is not (a ruler-straight stripe through a
+    textured scene). Returns ``[('row'|'col', start, thickness)]``."""
+    out = []
+    for axis, d, e in (("row", data, ex), ("col", data.T, ex.T)):
+        pure = np.zeros(d.shape[0], bool)
+        for i in range(d.shape[0]):
+            keep = ~e[i]
+            v = d[i][keep]
+            if v.size >= 0.5 * d.shape[1]:
+                pure[i] = np.bincount(v).max() >= BAND_FULL * v.size
+        i = 0
+        while i < len(pure):
+            if not pure[i]:
+                i += 1
+                continue
+            j = i
+            while j < len(pure) and pure[j]:
+                j += 1
+            nb = [k for k in (i - 1, j) if 0 <= k < len(pure)]
+            if j - i <= BAND_THICK and nb and any(not pure[k] for k in nb) and len(nb) == 2:
+                out.append((axis, i, j - i))
+            i = j
+    return out
+
+
+def _scene_checks(rep, frames, bg, ex, text):
+    """Cinematic-only review checks added after the style targets:
+    target_rings, straight_band, outshine, text_clutter, orphan_fx_mask."""
+    add = rep.checks.append
+    c0 = frames[0]
+    h, w = c0.data.shape
+    ex = np.zeros((h, w), bool) if ex is None else ex
+    rgb = _rgb_over(c0, bg)
+    lab = srgb_to_oklab(np.clip(rgb, 0, 255))
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    n, ctr = _target_rings(L, c0.data)
+    add(Check("target_rings", PASS if n < RINGS_MIN else WARN, n,
+              f"concentric annuli around the brightest spot, warn>={RINGS_MIN}",
+              f"bullseye around {ctr}: vary shapes, break the rings" if n >= RINGS_MIN else ""))
+    bands = _straight_bands(c0.data, ex)
+    add(Check("straight_band", PASS if not bands else WARN, len(bands),
+              f"edge-to-edge 1-colour stripes <={BAND_THICK}px thick through content, warn>0",
+              f"e.g. {bands[:3]}" if bands else ""))
+    acc = (C >= ACCENT_C) & (L >= ACCENT_L)
+    if acc.any():
+        near = acc.copy()
+        for _ in range(8):                                  # the source's own core/halo
+            g = near.copy()
+            for dy, dx in _N4:
+                g |= _shift(near, dy, dx, False)
+            near = g
+        peak = float(np.percentile(L[acc], 95))
+        rival = (L >= peak) & (C < ACCENT_C) & ~near
+        share = float(rival.mean())
+        add(Check("outshine", PASS if share <= OUTSHINE_AREA else WARN, round(share, 4),
+                  f"neutral px as bright as the accent peak (L {peak:.2f}), warn>{OUTSHINE_AREA:.1%}",
+                  "a non-source is as bright as the light" if share > OUTSHINE_AREA else ""))
+    else:
+        add(Check("outshine", SKIP, None, "", "no accent light"))
+    if text:
+        worst, bright = 0, 0.0
+        for (x, y, bw, bh) in text:
+            x0, y0 = max(0, int(x)), max(0, int(y))
+            box = c0.data[y0:int(y + bh), x0:int(x + bw)]
+            if box.size == 0:
+                continue
+            cnt = np.bincount(box.ravel())
+            worst = max(worst, int((cnt >= 0.02 * box.size).sum()))
+            bright = max(bright, float((L[y0:int(y + bh), x0:int(x + bw)] > HIGH_L).mean()))
+        ok = worst <= CLUTTER_COLORS and bright <= CLUTTER_BRIGHT
+        add(Check("text_clutter", PASS if ok else WARN, worst,
+                  f"colours >=2% of a text box <={CLUTTER_COLORS}, bright px <={CLUTTER_BRIGHT:.0%}",
+                  f"bright {bright:.0%}"))
+    else:
+        add(Check("text_clutter", SKIP, None, "", "no text boxes given"))
+    if ex.any():
+        share = float(ex.mean())
+        areal = ex.copy()
+        for dy, dx in _N4:
+            areal &= _shift(ex, dy, dx, False)               # interior of masked areas, not specks
+        hidden = int((orphan_mask(c0.data) & areal).sum())
+        ok = share <= MASK_SHARE and hidden == 0
+        add(Check("orphan_fx_mask", PASS if ok else WARN, hidden,
+                  f"mask <={MASK_SHARE:.0%} of frame and no orphans inside masked areas",
+                  f"mask covers {share:.0%}" + (f", {hidden} orphans hidden" if hidden else "")))
+    else:
+        add(Check("orphan_fx_mask", SKIP, None, "", "no mask given"))
 
 
 def _bbox(m: np.ndarray):

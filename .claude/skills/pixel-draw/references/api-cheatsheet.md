@@ -32,6 +32,7 @@ from studio.ipguard import check, assert_postable
 | props | `props.scooter(c, x, ground_y, facing=1, colors=, scale=1)`, `props.bench(c, x, ground_y, w=18, h=9)`, `props.chair(c, x, ground_y, h=12, w=6)`, `props.lamp_post(c, x, ground_y, h=32, arm=0, lit=True)`; `ground_y` = lowest row, verticals exactly vertical |
 | image → pixel | `convert(img, width, height=None, palette=None, k=16, outline=None, dither=False, seed=0, *, limit=None)` → Canvas draft (good for background masses; repaint focal subject by hand/parts). Video: `fit_palette(images, k)` once, pass as `palette=`. Baseline: `naive_convert`. ~3 s per 120×213 frame |
 | review | `review(canvas_or_frames, kind='scene'\|'sprite'\|'post', *, palette, focal, text, mask, max_colors)` → Report (`.ok`, `.summary()`, `.warnings`, `.failures`); `review_sheet(canvas, path, *, report, compare, source)` → PNG; open it with Read. Thresholds uncalibrated: warnings are hints, judge by eye |
+| cinematic checks | `review(frames, 'cinematic', focal=, text=[(x,y,w,h)], mask=)` adds (all warn-only): `target_rings` (bullseye), `straight_band` (thin edge-to-edge stripe; pass FX stripes via `mask`), `outshine` (neutral px as bright as the accent), `motion` (warn <2% or >6%), `text_clutter` (needs `text`), `orphan_fx_mask` (needs `mask`; warns if mask >12% or hides orphans) |
 | IP | `check(text)` → `[Hit]`; `assert_postable(text)` raises `IPGuardError`; CLI `python3 -m studio.ipguard FILE` |
 
 Skeleton:
