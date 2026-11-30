@@ -17,9 +17,9 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 - Engine `studio/` (palette, canvas, font, animate, export + crop_master/derive_vertical, convert, review kind='cinematic', fx ánh sáng + colour cycling, 10 bảng màu mood, sequence lyric-edit, ipguard). 250 test xanh.
 - Skills: pixel-draw (lean mode), make-post, pack-assets, trend-scout. Lean docs: `.claude/skills/pixel-draw/references/{cinematic-cheatsheet,lessons,api-cheatsheet}.md`.
 - Cảnh mẫu (dùng làm template, chưa phải sản phẩm đăng):
-  - `works/2026-11-30-cloud-sea` — v2 (đã sửa theo phê bình; chưa chấm lại).
-  - `works/2026-11-30-snow-lamp` — v1 (6/10 AD, 6/10 PX); bản sửa dở lưu ở `v2-partial.patch`.
-  - `works/2026-11-30-neon-alley` — v1, chưa chấm. Người dùng bắt lỗi **xe máy nghiêng/không chạm đất** (đã vào lessons.md).
+  - `works/2026-11-30-cloud-sea` — v2 (AD v3: 6/10).
+  - `works/2026-11-30-snow-lamp` — v1 (AD v3: 5/10); bản sửa dở lưu ở `v2-partial.patch`.
+  - `works/2026-11-30-neon-alley` — v1 (AD v3: 5/10). Người dùng bắt lỗi **xe máy nghiêng/không chạm đất** (đã vào lessons.md).
 - Phê bình v1: `works/*/critique/`. Nghiên cứu: `docs/research/` (chỉ tra cứu khi cần).
 - Nhánh `wip-snapshot` trên GitHub = bản chụp việc dở (có thể bỏ qua).
 
@@ -28,13 +28,15 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 |---|---|---|---|
 | `2026-11-29-rainy-desk` | v1 xong | chưa chấm | AD chấm v1 |
 | `2026-11-29-summer-field` | v1 xong | chưa chấm | AD chấm v1 |
-| `2026-11-30-cloud-sea` | v2 đã sửa | v1 5.5/10 | AD chấm v2 |
-| `2026-11-30-neon-alley` | v1 xong | chưa chấm | AD chấm v1 |
+| `2026-11-30-cloud-sea` | v2 | AD v3 6/10 | sửa mặt trời + chiều sâu |
+| `2026-11-30-neon-alley` | v1 xong | AD v3 5/10 | sáng/quầng/người-ánh sáng |
 | `2026-11-30-payday-meme` | v1 still | chưa chấm | chốt mascot, thử loop 6 s |
-| `2026-11-30-snow-lamp` | v1 (v2 dở: `v2-partial.patch`) | v1 6/10 | sửa 3 lỗi nặng trong `critique/v1-AD.md` |
-| `2026-12-01-test-pier-lantern` | cảnh THỬ v1 (3 vòng) | chờ chấm | AD chấm (mục 1 & 7) |
+| `2026-11-30-snow-lamp` | v1 (v2 dở: `v2-partial.patch`) | AD v3 5/10 | người, cành, chiều sâu (`critique/v3.md`) |
+| `2026-12-01-test-pier-lantern` | cảnh THỬ hết 3 vòng | AD 6.5/10 (<8) | chờ người dùng quyết viết lại v2 |
 
 ## Quy tắc vận hành
 - Commit sớm; chỉ lead push (`git push origin main`). Hook nhắc commit → việc dở của người khác thì chụp lên `wip-snapshot`, không commit vào main.
 - Gặp giới hạn 5 giờ: subagent dừng giữa chừng → khi reset, SendMessage để nó làm tiếp (không tạo mới).
 - Mỗi lỗi người dùng chỉ ra → 1 dòng vào `lessons.md`.
+
+## Hệ thống (AD v4, 2026-11-30): 4/8 — đạt 2,3,4,8; CHƯA 1,5,6,7. Việc hiệu chỉnh thang chấm (calibration.md) đã BỎ (người dùng chưa có ảnh). Chờ quyết: viết lại cảnh thử v2 bằng parts mới → mục 1/6/7 (đo token thật bằng agent-cost-report).

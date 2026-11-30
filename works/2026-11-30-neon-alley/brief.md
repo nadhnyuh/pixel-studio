@@ -1,4 +1,4 @@
-status: v1 master + 16:9/9:16 + loop xong; chưa có phê bình AD · next: art-director chấm v1
+status: v1; AD v3 5/10 · next: nâng độ sáng/dải sáng, người-ánh sáng, quầng bia bắn (critique/v3.md); chưa sửa tranh
 # Neon alley in the rain (cinematic round 1)
 - **Ask:** a narrow rainy alley at night with a Vietnamese / Asian city flavour, one warm neon sign as the only accent, long vertical reflections on wet ground, rain by colour cycling, light mist, an optional small figure with an umbrella. Original composition, no imitation of any reference artwork.
 - **Format:** square master 320x320 (x6). The 16:9 version crops rows 70-250 and the 9:16 version crops cols 70-250. The neon sign, the focal area and the text band stay inside the central 180x180 box. Loop: 96 frames at 12 fps (8 s), seamless. No text overlay in the art.
