@@ -51,7 +51,8 @@ def measure(c, focal=None, text=None):
     """Dict of reference-study §2 numbers. focal/text: (x, y, w, h)."""
     L, C, h = lch(c)
     n = L.size
-    vals, counts = np.unique(c.data, return_counts=True)
+    rgb = c.palette.rgb[np.minimum(c.data, len(c.palette) - 1)].reshape(-1, 3)
+    vals, counts = np.unique(rgb, axis=0, return_counts=True)
     out = {}
     out["colours_used"] = int(len(vals))
     out["colours_ge_0.2pct"] = int((counts >= 0.002 * n).sum())

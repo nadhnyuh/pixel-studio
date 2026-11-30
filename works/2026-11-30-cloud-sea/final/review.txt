@@ -1,0 +1,117 @@
+# cloud-sea v1 review (all numbers on the 1x art)
+
+## studio.review(kind='scene', max_colors=48) on the 16:9 loop
+review scene 320x180 x96 frames: OK (8 pass, 4 warn, 0 fail)
+  [WARN] colors: 34 (pass<=16, fail>48)
+  [PASS] palette: 1 - indexed to 'cloud-sea' (no reference given)
+  [PASS] orphans: 0.0026 (pass<0.5% of opaque px)
+  [PASS] specks: 0.0114 (1-2px components, warn>3%)
+  [PASS] elbows: 100 (pass<=0.2% of px)
+  [WARN] silhouette: 2.52 (focal vs surroundings, pass>=3.0) - focal (176, 55, 60, 40)
+  [PASS] values: 0.629 (L p95-p5, pass>=0.45) - 4/5 value levels used
+  [WARN] thumbnail: 0.142 (focal vs ring dL at 80x45, pass>0.15)
+  [PASS] safe_zone: 0 (inside x18-277 y10-135) - 1 box(es) inside
+  [WARN] banding: 19 (hotspots, warn>4) - e.g. at [(200, 69), (212, 79), (73, 97)]
+  [SKIP] pillow:  - sprites only
+  [PASS] loop_seam: 0 (pass<=0.25, fail>1.0)
+  [PASS] flicker: 0 (px toggling for >=6 frames)
+  (craft thresholds are uncalibrated guesses)
+
+## 16:9 (320x180)
+colours_used             34
+colours_ge_0.2pct        30
+pct_L<0.25               10.465
+pct_L<0.40               16.003
+pct_L>0.75               6.380
+L_min                    0.131
+L_p05                    0.131
+L_med                    0.479
+L_p99                    0.871
+C_mean                   0.073
+C_dark                   0.039
+C_light                  0.079
+pct_C>0.12               0.481
+hue_family_90            0.916
+hue_centre               318
+accent_pct               0.481
+accent_C                 0.142
+accent_L                 0.791
+accent_h                 56.248
+accent_minus_median_L    0.311
+accent_vs_family_deg     98.248
+accent_bbox              (185, 65, 232, 105)
+edge_mean                0.298
+top1pct_in_focal         0.927
+edge_focal_ratio         1.485
+edge_text_ratio          0.662
+L_text_mean              0.599
+dark<0.2_bottom20        38.299
+motion_mean_pct          0.666
+motion_max_pct           2.160
+ever_changed_pct         18.283
+loop_seam_score          0.000
+
+## 9:16 (180x320)
+colours_used             35
+colours_ge_0.2pct        30
+pct_L<0.25               7.389
+pct_L<0.40               40.767
+pct_L>0.75               5.632
+L_min                    0.131
+L_p05                    0.131
+L_med                    0.420
+L_p99                    0.871
+C_mean                   0.071
+C_dark                   0.052
+C_light                  0.079
+pct_C>0.12               0.481
+hue_family_90            0.925
+hue_centre               318
+accent_pct               0.481
+accent_C                 0.142
+accent_L                 0.791
+accent_h                 56.248
+accent_minus_median_L    0.371
+accent_vs_family_deg     98.248
+accent_bbox              (115, 135, 162, 175)
+edge_mean                0.268
+top1pct_in_focal         0.927
+edge_focal_ratio         1.651
+edge_text_ratio          0.736
+L_text_mean              0.599
+dark<0.2_bottom20        14.722
+motion_mean_pct          0.721
+motion_max_pct           1.660
+ever_changed_pct         20.135
+loop_seam_score          0.000
+
+## master 320x320
+colours_used             35
+colours_ge_0.2pct        29
+pct_L<0.25               9.541
+pct_L<0.40               46.571
+pct_L>0.75               3.589
+L_min                    0.131
+L_p05                    0.131
+L_med                    0.410
+L_p99                    0.859
+C_mean                   0.070
+C_dark                   0.052
+C_light                  0.079
+pct_C>0.12               0.271
+hue_family_90            0.950
+hue_centre               318
+accent_pct               0.271
+accent_C                 0.142
+accent_L                 0.791
+accent_h                 56.248
+accent_minus_median_L    0.381
+accent_vs_family_deg     98.248
+accent_bbox              (185, 135, 232, 175)
+edge_mean                0.256
+dark<0.2_bottom20        13.647
+motion_mean_pct          0.696
+motion_max_pct           1.851
+ever_changed_pct         18.877
+loop_seam_score          0.000
+
