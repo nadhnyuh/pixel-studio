@@ -64,3 +64,35 @@ round 3: before 8 warn → after 9-10 warn (nâng chân trời/đỉnh đồi/l�
 Kết thúc 14:33 UTC. Số cuối v2: seam 0, motion 2.2% PASS, depth PASS L .24/.20/.16, values .181 (2/5), p99 .62, 15 màu, thumb .070, flicker 1, band 3, orphans 1.8%, silhouette 2.1; rings 0, 1 nguồn sáng PASS. scene_v2.py 103 dòng (v1 167).
 Yếu thật: values vẫn 2/5 và p99 .62 (đèn nhỏ), 3 dải ngang còn (hàng 134/172/185 master), cọc sàn đều (pier.pier chưa có gap ngẫu nhiên), halo xanh lạnh khá to.
 Đề xuất toolsmith: pier.pier(post_gap=(9,15) ngẫu nhiên + chiều dài cọc lệch); sky.stars không có màu mood mặc định (mặc định tên house); props.lamp_post đầu 3x2 quá nhỏ cho đèn lồng -> thêm lantern(c,x,y,w,h) có chụp+khung; review: flicker còn 1 px không chỉ vị trí.
+
+## make-post (chạy thử, không đăng) — 2026-11-30
+Thời gian (date -u): bắt đầu 14:52:42; ipguard 14:53:15; render 14:53:27→14:53:45 (17.7 s); ffprobe 14:53:47; phiên tạm dừng, tiếp tục 19:53:57 (khoảng trống do hạn mức, không tính vào làm việc).
+Lệnh đã chạy:
+1. Đọc brief.md, final/review.txt, notes.md; kiểm tra kích thước master/16x9/9x16 (320², 1920×1080, 1080×1920).
+2. Viết final/caption.md (on-image text, caption EN, 5 hashtag, không CTA, Sound none).
+3. `python3 -m studio.ipguard works/<w>/brief.md works/<w>/final/caption.md` → exit 0. On-image text qua `printf ... > tmp` rồi ipguard file (xoá tmp). Slug qua `printf ... | python3 -m studio.ipguard -` → exit 0.
+4. `python3 works/<w>/final/make_post.py` (script mới, import `scene_v2`) → 96 frame, seam 0.0, ra loop_16x9.mp4, post.mp4, post_notext.mp4, cover.png, preview_safezone.png.
+5. ffprobe: loop_16x9.mp4 1920×1080 24/1 8.0 s (không đổi so với bản git); post.mp4 1080×1920 24/1 8.0 s 591 KB; post_notext.mp4 1080×1920 24/1 8.0 s 587 KB; cover.png 1080×1920; preview_safezone.png 1080×1920.
+6. Đọc preview_safezone.png: chữ và tiêu điểm đèn nằm trong SAFE_BOX; không có chi tiết quan trọng dưới nút bên phải hay khu caption dưới.
+
+Checklist (make-post reference):
+[x] ipguard clean (brief, caption, on-image text, slug)
+[x] asset gốc, caption mới (không đăng lại loop cũ) — ghi chú: đây là cảnh THỬ, AD chưa đạt 8/10
+[x] hook đọc được ở frame 0 (không fade-in)
+[x] chữ + tiêu điểm trong SAFE_BOX 60–936 × 108–1440
+[x] glyph đủ (font.missing rỗng, assert trong script); cỡ chữ chưa đo
+[x] loop seamless (seam 0.0); MP4 1080×1920 H.264 24 fps, 8 s
+[x] đọc được khi tắt tiếng; Sound: none
+[ ] AI label — không áp dụng (vẽ bằng code); không chạy AI editor
+[ ] branded content — không áp dụng (không có deal)
+[x] bản không chữ đã lưu (post_notext.mp4)
+
+Lỗi / chỗ skill mơ hồ hoặc sai (ghi, không sửa skill):
+- Bước 4 snippet: `save_mp4(tall, ..., scale=6)` sai. compose_vertical đã trả 1080×1920, scale=6 sẽ phóng ~6× thành ~6480×11520. Đã dùng scale=1.
+- Bước 4 hard-code `from ../scene.py`. Work này có scene.py (v1) và scene_v2.py (bản v2 đã render final/). Skill không nói chọn scene nào; đã import scene_v2.
+- Snippet dùng `LOOP`, `TEXT`, `FINAL`, `R` không định nghĩa; `render_loop(scene, LOOP, 12)` không nói LOOP lấy ở đâu (đã lấy từ scene_v2).
+- Bước 4 nói crop_master 16:9 → 1920×1080, nhưng docstring crop_master trả 320×180 ở 1x (phóng ở save_mp4 scale=6). Không rõ bước nào.
+- Bước 3 ipguard: skill yêu cầu soát on-image text nhưng không nói cách truyền text. Dùng `-` (stdin) chạy được nhưng không có trong skill.
+- Điều kiện đầu vào "work đã qua pixel-draw review": skill không kiểm tra. Work này final/review.txt ghi AD 6.5/10 (<8), brief ghi "người dùng quyết"; skill vẫn cho chạy. Cần rule rõ: dừng khi chưa qua review hay chỉ cảnh thử.
+- Bước 7 nói commit cover/PNG và MP4 nếu <~5 MB; không nói có commit loop_16x9.mp4 (đã có trong git) không.
+- Lệnh `--final` của scene_v2 vẫn ghi lại loop_16x9.mp4 trong final/, nên make_post và scene_v2 có thể cùng ghi một file; không có quy ước.
