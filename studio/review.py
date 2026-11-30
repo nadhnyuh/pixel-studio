@@ -15,6 +15,12 @@ kinds:
     ``'sprite'``  transparent background, <=16 colours, outline matters.
     ``'scene'``   opaque landscape / background, <=32 colours.
     ``'post'``    a 9:16 TikTok frame (180x320 at 1x): scene + safe zone.
+    ``'cinematic'`` a moody 16:9 frame (320x180) or square master (320x320):
+                  scene checks + the style targets measured on the reference
+                  lyric-edit clips (docs/research/reference-study.md §2), with
+                  separate NIGHT and DAY target sets chosen by median L
+                  (override with ``mood=``). Numbers: :func:`cinematic_stats`.
+                  These targets ARE measured [M], unlike the guesses above.
 """
 from __future__ import annotations
 
@@ -32,7 +38,8 @@ from .palette import srgb_to_oklab
 
 # --- thresholds: UNCALIBRATED guesses, see module docstring ----------------
 #: colour count (pass <= first, warn <= second, fail above)
-COLOR_LIMITS = {"sprite": (8, 16), "scene": (16, 32), "post": (24, 32)}
+COLOR_LIMITS = {"sprite": (8, 16), "scene": (16, 32), "post": (24, 32),
+                "cinematic": (48, 64)}   # lead 2026-11-30: 32-64 base + cycling
 ORPHAN_PASS, ORPHAN_WARN = 0.005, 0.02      #: orphan px / opaque px
 SPECK_WARN = 0.03                           #: px in 1-2 px components / opaque px
 ELBOW_PASS, ELBOW_WARN = 0.002, 0.01        #: elbow px / opaque px (scene)
@@ -46,6 +53,47 @@ THUMB_POST_W = 45                           #: posts: fixed 45 px wide (180x320 
 THUMB_STD_PASS, THUMB_STD_WARN = 0.10, 0.06  #: std of thumbnail L (no focal given)
 FOCAL_DL_PASS, FOCAL_DL_WARN = 0.15, 0.08    #: focal vs surroundings L in thumbnail
 SAFE_ZONE = (10 / 180, 18 / 320, 156 / 180, 240 / 320)  #: x0, y0, x1, y1 fractions
+#: cinematic 16:9: title-safe 5% margins (= export.SAFE_BOX_LANDSCAPE)
+SAFE_ZONE_LANDSCAPE = (0.05, 0.05, 0.95, 0.95)
+
+# --- cinematic style targets: reference-study.md §2 (measured on 54 scenes
+# of 6 reference clips, OKLab L/C). (pass, warn) unless noted. ------------
+NIGHT_MEDIAN_L = 0.40          #: median L below this -> NIGHT set (night 0.19, day 0.62)
+DARK_L, DARKER_L = 0.25, 0.40  #: "dark" pixel thresholds (L)
+HIGH_L = 0.75                  #: "highlight" pixel threshold (L)
+NIGHT = dict(
+    dark=(0.60, 0.45),         #: share L<0.25 >= (ref night median 68%)
+    dark40=(0.85, 0.70),       #: share L<0.40 >= (ref 91%)
+    high=(0.01, 0.03),         #: share L>0.75 <= (ref 0.9%; only lamp cores, moon, stars)
+    p99=(0.65, 0.80),          #: p99 L inside -> pass, else warn (ref 0.74)
+    colors=(20, 30),           #: colours covering >=0.2% area, inside -> pass (ref 24)
+)
+DAY = dict(
+    dark=(0.03, 0.10),         #: share L<0.25 inside -> pass: a dark anchor (ref 5%)
+    dark40=None,
+    high=None,
+    p99=(0.85, 1.0),
+    colors=(32, 48),           #: (ref 40)
+)
+FLOOR_L = (0.10, 0.06)         #: p05 L >= (H.264 crushes darker; ref night p05 0.09)
+COLOR_AREA = 0.002             #: a colour "counts" when it covers >= 0.2% of the frame
+HICHROMA_C = 0.12              #: "saturated" pixel
+HICHROMA = (0.15, 0.25)        #: share C>0.12 <= (ref 10%)
+SHADOW_C = 0.03                #: mean C of L<0.35 px >= : shadows have colour (ref 0.043)
+ACCENT_C, ACCENT_L = 0.10, 0.55  #: accent pixel = saturated AND bright (recipe accents C .11-.20)
+CORE_L = 0.85                  #: near-white lamp cores also count toward light sources
+ACCENT_AREA = (0.002, 0.010, 0.03, 0.06)  #: pass in [a, b]; warn <= c; fail > d
+ACCENT_DL = (0.35, 0.25)       #: accent mean L - frame median L >= (ref +0.42)
+ACCENT_HUE = (30.0, 100.0)     #: accent vs dominant hue: < first or > second = pass
+DOMINANT = (0.80, 0.66, 0.50)  #: chroma share in best 90deg arc: pass, warn, fail below
+DOMINANT_ARC = 90.0
+LIGHT_MERGE = 3                #: px gap that still counts as one light source
+LIGHT_MIN_PX = 2               #: smaller accent blobs are glints, not sources
+LIGHTS = (1, 3, 5)             #: sources: ==1 pass, <=3 warn (0 warns too), >5 fail
+FOCAL_CONTRAST = (0.35, 0.25)  #: focal p95 L - ring median L >=
+FOCAL_LIGHT = 0.60             #: share of the top-1% L px inside the focal box (techniques §12)
+MOTION = (0.06, 0.15)          #: mean share of px changing per frame <= (ref: <6% in most scenes)
+PULSE = 0.50                   #: warn if one step changes > this share of all animated px
 BAND_MAX_RUN = 3                            #: runs this short can form bands
 BAND_ROWS = 3                               #: consecutive parallel steps = a band
 BAND_WARN = 4                               #: band hotspots before warning
@@ -79,6 +127,7 @@ class Report:
     size: tuple[int, int]
     frames: int = 1
     checks: list[Check] = field(default_factory=list)
+    stats: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -110,8 +159,12 @@ class Report:
         head = (f"review {self.kind} {self.size[0]}x{self.size[1]}"
                 f"{f' x{self.frames} frames' if self.frames > 1 else ''}: "
                 f"{'OK' if self.ok else 'NOT OK'} ({n[PASS]} pass, {n[WARN]} warn, {n[FAIL]} fail)")
-        return "\n".join([head] + ["  " + c.line() for c in self.checks]
-                         + ["  (thresholds are uncalibrated guesses)"])
+        tail = ["  (craft thresholds are uncalibrated guesses)"]
+        if self.stats:
+            tail = ["  stats: " + ", ".join(f"{k}={v:.3g}" if isinstance(v, float) else f"{k}={v}"
+                                            for k, v in self.stats.items())] + \
+                   ["  (cinematic targets: reference-study.md §2 [M]; craft ones are guesses)"]
+        return "\n".join([head] + ["  " + c.line() for c in self.checks] + tail)
 
     def __str__(self):
         return self.summary()
@@ -298,12 +351,13 @@ def flicker_mask(frames) -> np.ndarray:
 # review
 # ==========================================================================
 def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
-           text=None, mask=None, bg: str | None = None, max_colors: int | None = None) -> Report:
+           text=None, mask=None, bg: str | None = None, max_colors: int | None = None,
+           mood: str | None = None) -> Report:
     """Run the self-review checklist on a Canvas or a list of frames.
 
     Args:
         canvas_or_frames: a :class:`Canvas` or a list of them (a loop).
-        kind: ``'scene'``, ``'sprite'`` or ``'post'``.
+        kind: ``'scene'``, ``'sprite'``, ``'post'`` or ``'cinematic'``.
         palette: reference :class:`Palette` (e.g. the house palette): every
             opaque pixel must use one of its colours.
         focal: ``(x, y, w, h)`` of the focal subject at 1x; if omitted the
@@ -313,6 +367,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
             sparkles, rain) excluded from orphan and flicker checks.
         bg: background colour assumed behind transparent pixels.
         max_colors: override the colour-count fail limit.
+        mood: cinematic only: ``'night'`` or ``'day'`` target set
+            (default: auto from median L < NIGHT_MEDIAN_L).
     Returns:
         :class:`Report`.
     """
@@ -463,7 +519,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
     if kind == "sprite":
         add(Check("safe_zone", SKIP, None, "", "sprites have no UI overlay"))
     else:
-        zx0, zy0, zx1, zy1 = (SAFE_ZONE[0] * w, SAFE_ZONE[1] * h, SAFE_ZONE[2] * w, SAFE_ZONE[3] * h)
+        sz = SAFE_ZONE_LANDSCAPE if kind == "cinematic" else SAFE_ZONE
+        zx0, zy0, zx1, zy1 = (sz[0] * w, sz[1] * h, sz[2] * w, sz[3] * h)
         boxes = [("text", tuple(b)) for b in (text or [])]
         if not auto or kind == "post":
             boxes.append(("focal" + (" (auto)" if auto else ""), fbox))
@@ -499,7 +556,200 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
     else:
         add(Check("loop_seam", SKIP, None, "", "single image"))
         add(Check("flicker", SKIP, None, "", "single image"))
+    if kind == "cinematic":
+        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood)
     return rep
+
+
+# ==========================================================================
+# cinematic style targets (reference-study.md §2)
+# ==========================================================================
+def _hue_deg(a, b):
+    return np.degrees(np.arctan2(b, a)) % 360.0
+
+
+def _hdist(h1, h2):
+    return np.abs((h1 - h2 + 180.0) % 360.0 - 180.0)
+
+
+def _dominant_arc(hue, wgt, arc=DOMINANT_ARC):
+    """Best ``arc``-degree window of a chroma-weighted hue histogram:
+    returns (share, centre hue)."""
+    if wgt.sum() <= 0:
+        return 1.0, 0.0
+    hist = np.bincount(np.floor(hue).astype(int) % 360, weights=wgt, minlength=360)
+    k = int(arc)
+    win = np.convolve(np.concatenate([hist, hist[:k - 1]]), np.ones(k), "valid")[:360]
+    i = int(np.argmax(win))
+    return float(win[i] / wgt.sum()), (i + (k - 1) / 2.0) % 360.0
+
+
+def _components_count(m: np.ndarray, merge: int, min_px: int) -> int:
+    """Blobs of ``m`` (8-connected after growing by ``merge`` px) holding at
+    least ``min_px`` pixels of ``m``."""
+    if not m.any():
+        return 0
+    g = m.copy()
+    for _ in range(merge // 2 + merge % 2):
+        g2 = g.copy()
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                g2 |= _shift(g, dy, dx, False)
+        g = g2
+    lab = np.zeros(g.shape, np.int32)
+    n = 0
+    sizes = []
+    for y, x in zip(*np.nonzero(g)):
+        if lab[y, x]:
+            continue
+        n += 1
+        stack, cnt = [(y, x)], 0
+        lab[y, x] = n
+        while stack:
+            cy, cx = stack.pop()
+            cnt += int(m[cy, cx])
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy, xx = cy + dy, cx + dx
+                    if 0 <= yy < g.shape[0] and 0 <= xx < g.shape[1] and g[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = n
+                        stack.append((yy, xx))
+        sizes.append(cnt)
+    return int(sum(s >= min_px for s in sizes))
+
+
+def cinematic_stats(canvas_or_frames, bg: str | None = None, focal=None) -> dict:
+    """The reference-study §2 measurements for a frame (or the first frame
+    of a loop; motion from all frames). OKLab L and C on the 1x art.
+
+    Keys: mood_auto, median_L, p05_L, p99_L, dark (share L<0.25), dark40,
+    high (L>0.75), colors (covering >= 0.2%), hichroma (C>0.12), shadow_C,
+    dominant (chroma share in best 90deg arc), dominant_hue, accent_area,
+    accent_C, accent_L, accent_dL, accent_hue_delta, lights; with ``focal``
+    also focal_contrast and focal_light; with frames motion and pulse.
+    """
+    frames = list(canvas_or_frames) if isinstance(canvas_or_frames, (list, tuple)) \
+        else [canvas_or_frames]
+    c0 = frames[0]
+    bg = bg or SPRITE_BG
+    rgb = _rgb_over(c0, bg)
+    lab = srgb_to_oklab(np.clip(rgb, 0, 255))
+    L = lab[..., 0]
+    C = np.hypot(lab[..., 1], lab[..., 2])
+    H = _hue_deg(lab[..., 1], lab[..., 2])
+    n = L.size
+    st = {}
+    med = float(np.median(L))
+    st["mood_auto"] = "night" if med < NIGHT_MEDIAN_L else "day"
+    st["median_L"] = round(med, 3)
+    st["p05_L"] = round(float(np.percentile(L, 5)), 3)
+    st["p99_L"] = round(float(np.percentile(L, 99)), 3)
+    st["dark"] = round(float((L < DARK_L).mean()), 4)
+    st["dark40"] = round(float((L < DARKER_L).mean()), 4)
+    st["high"] = round(float((L > HIGH_L).mean()), 4)
+    q = np.clip(np.round(rgb), 0, 255).astype(np.int64)
+    keys = (q[..., 0] << 16) | (q[..., 1] << 8) | q[..., 2]
+    _, cnt = np.unique(keys, return_counts=True)
+    st["colors"] = int((cnt >= COLOR_AREA * n).sum())
+    st["hichroma"] = round(float((C > HICHROMA_C).mean()), 4)
+    dk = L < 0.35
+    st["shadow_C"] = round(float(C[dk].mean()) if dk.any() else 0.0, 4)
+    share, dom = _dominant_arc(H.ravel(), C.ravel())
+    st["dominant"] = round(share, 3)
+    st["dominant_hue"] = round(dom, 1)
+    acc = (C >= ACCENT_C) & (L >= ACCENT_L)
+    st["accent_area"] = round(float(acc.mean()), 4)
+    if acc.any():
+        st["accent_C"] = round(float(C[acc].mean()), 3)
+        st["accent_L"] = round(float(L[acc].mean()), 3)
+        st["accent_dL"] = round(float(L[acc].mean()) - med, 3)
+        ah = _hue_deg(lab[..., 1][acc].sum(), lab[..., 2][acc].sum())   # chroma-weighted mean
+        st["accent_hue_delta"] = round(float(_hdist(ah, dom)), 1)
+    st["lights"] = _components_count(acc | (L >= CORE_L), LIGHT_MERGE, LIGHT_MIN_PX)
+    if focal is not None:
+        h, w = L.shape
+        inner, ring = _ring(tuple(int(v) for v in focal), w, h)
+        if inner.any() and ring.any():
+            st["focal_contrast"] = round(float(np.percentile(L[inner], 95) - np.median(L[ring])), 3)
+            p99 = np.percentile(L, 99)
+            top = L > p99 if (L > p99).any() else L >= p99   # ties: a flat bright mass
+            st["focal_light"] = round(float((top & inner).sum() / max(top.sum(), 1)), 3)
+    if len(frames) >= 2:
+        stk = np.stack([f.data for f in frames])
+        ch = stk != np.roll(stk, -1, axis=0)                     # incl. the wrap
+        per = ch.reshape(len(frames), -1).mean(1)
+        anim = ch.any(0)
+        st["motion"] = round(float(per.mean()), 4)
+        st["pulse"] = round(float(ch.reshape(len(frames), -1)[:, anim.ravel()].mean(1).max())
+                            if anim.any() else 0.0, 3)
+    return st
+
+
+def _cinematic_checks(rep, frames, bg, focal, mood):
+    st = cinematic_stats(frames, bg, focal)
+    mood = mood or st["mood_auto"]
+    if mood not in ("night", "day"):
+        raise ValueError("mood must be 'night' or 'day'")
+    T = NIGHT if mood == "night" else DAY
+    st["mood"] = mood
+    rep.stats = st
+    add = rep.checks.append
+    tag = f"[{mood}]"
+    if mood == "night":
+        add(Check("dark_share", _grade(st["dark"], *T["dark"], True), st["dark"],
+                  f"L<{DARK_L} share, pass>={T['dark'][0]:.0%} {tag}", f"L<{DARKER_L}: {st['dark40']:.0%}"
+                  + ("" if st["dark40"] >= T["dark40"][0] else f" (want >={T['dark40'][0]:.0%})")))
+        hs = PASS if st["high"] <= T["high"][0] else WARN if st["high"] <= T["high"][1] else FAIL
+        add(Check("highlight_share", hs, st["high"], f"L>{HIGH_L} share, pass<={T['high'][0]:.0%} {tag}",
+                  "only lamp cores, moon, stars"))
+    else:
+        lo, hi = T["dark"]
+        add(Check("dark_share", PASS if lo <= st["dark"] <= hi else WARN, st["dark"],
+                  f"L<{DARK_L} share, pass {lo:.0%}-{hi:.0%} (dark anchor) {tag}"))
+        add(Check("highlight_share", PASS, st["high"], f"L>{HIGH_L} share {tag}", "no limit by day"))
+    lo, hi = T["p99"]
+    add(Check("key_value", PASS if lo <= st["p99_L"] <= hi else WARN, st["p99_L"],
+              f"p99 L in {lo}-{hi} {tag}", f"median {st['median_L']}"))
+    add(Check("floor", _grade(st["p05_L"], *FLOOR_L, True) if st["p05_L"] < FLOOR_L[0] else PASS,
+              st["p05_L"], f"p05 L >= {FLOOR_L[0]} (H.264-safe)"))
+    lo, hi = T["colors"]
+    add(Check("mood_colors", PASS if lo <= st["colors"] <= hi else WARN, st["colors"],
+              f"colours >=0.2% area in {lo}-{hi} {tag}"))
+    v = st["dominant"]
+    add(Check("dominant_hue", PASS if v >= DOMINANT[0] else WARN if v >= DOMINANT[2] else FAIL, v,
+              f"chroma in best {DOMINANT_ARC:.0f}deg arc, pass>={DOMINANT[0]}",
+              f"hue {st['dominant_hue']}"))
+    add(Check("saturation", _grade(st["hichroma"], *HICHROMA), st["hichroma"],
+              f"C>{HICHROMA_C} share, pass<={HICHROMA[0]:.0%}",
+              f"shadow C {st['shadow_C']}" + ("" if st["shadow_C"] >= SHADOW_C
+                                             else f" (grey shadows; want >={SHADOW_C})")))
+    a = st["accent_area"]
+    pa, pb, wa, fa = ACCENT_AREA
+    s_ = PASS if pa <= a <= pb else FAIL if a > fa else WARN
+    note = "no accent light" if a == 0 else f"C {st.get('accent_C')} L {st.get('accent_L')}"
+    add(Check("accent_share", s_, a, f"C>={ACCENT_C}&L>={ACCENT_L} area, pass {pa:.1%}-{pb:.0%}", note))
+    if a > 0:
+        add(Check("accent_contrast", _grade(st["accent_dL"], *ACCENT_DL, True), st["accent_dL"],
+                  f"accent L - median L, pass>={ACCENT_DL[0]}"))
+        d = st["accent_hue_delta"]
+        add(Check("accent_hue", PASS if d < ACCENT_HUE[0] or d > ACCENT_HUE[1] else WARN, d,
+                  f"vs dominant: <{ACCENT_HUE[0]:.0f} or >{ACCENT_HUE[1]:.0f} deg",
+                  "analogous" if d < ACCENT_HUE[0] else "complement-ish" if d > ACCENT_HUE[1]
+                  else "in-between hues read muddy"))
+    nl = st["lights"]
+    add(Check("light_sources", PASS if nl == LIGHTS[0] else FAIL if nl > LIGHTS[2] else WARN, nl,
+              "exactly 1 accent light", "" if nl == 1 else ("none" if nl == 0 else "several - pick one")))
+    if "focal_contrast" in st:
+        add(Check("focal_contrast", _grade(st["focal_contrast"], *FOCAL_CONTRAST, True),
+                  st["focal_contrast"], f"focal p95 L - ring median, pass>={FOCAL_CONTRAST[0]}"))
+        add(Check("focal_light", PASS if st["focal_light"] >= FOCAL_LIGHT else WARN, st["focal_light"],
+                  f"top-1% L px inside focal, pass>={FOCAL_LIGHT:.0%}"))
+    if "motion" in st:
+        add(Check("motion", PASS if st["motion"] <= MOTION[0] else WARN, st["motion"],
+                  f"px changing per frame, pass<={MOTION[0]:.0%}",
+                  "reads as a still" if st["motion"] == 0 else ""))
+        add(Check("pulse", PASS if st["pulse"] <= PULSE else WARN, st["pulse"],
+                  f"max share of animated px changing at once, warn>{PULSE:.0%}"))
 
 
 def _bbox(m: np.ndarray):

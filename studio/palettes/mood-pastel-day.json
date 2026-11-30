@@ -23,16 +23,16 @@
   "key": [
    "key_0",
    "key_1",
+   "acc_0",
    "key_2",
    "key_3",
-   "key_4",
-   "key_5",
-   "key_6"
+   "acc_1",
+   "acc_2"
   ],
   "accent": [
-   "key_2",
-   "key_5",
-   "key_6"
+   "acc_0",
+   "acc_1",
+   "acc_2"
   ],
   "fog": [
    "fog_0",
@@ -67,11 +67,7 @@
   "#a6d3df",
   "#cde1de",
   "#f3efdc",
-  "#5c9180",
-  "#83ab8c",
   "#c9a522",
-  "#b4c591",
-  "#dcd27f",
   "#f2cf3b",
   "#fbeaa0",
   "#5d777d",
@@ -87,7 +83,11 @@
   "#337344",
   "#60a750",
   "#a2ce72",
-  "#d3eaa0"
+  "#d3eaa0",
+  "#5c9180",
+  "#83ab8c",
+  "#b4c591",
+  "#dcd27f"
  ],
  "names": [
   "amb_0",
@@ -101,13 +101,9 @@
   "amb_8",
   "amb_9",
   "amb_10",
-  "key_0",
-  "key_1",
-  "key_2",
-  "key_3",
-  "key_4",
-  "key_5",
-  "key_6",
+  "acc_0",
+  "acc_1",
+  "acc_2",
   "fog_0",
   "fog_1",
   "fog_2",
@@ -121,6 +117,10 @@
   "grass_1",
   "grass_2",
   "grass_3",
-  "grass_4"
+  "grass_4",
+  "key_0",
+  "key_1",
+  "key_2",
+  "key_3"
  ]
 }

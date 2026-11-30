@@ -192,3 +192,61 @@ def test_review_sheet(tmp_path, pal):
     assert im.width > c.w * 8 * 2 and im.height > c.h * 8
     p2 = review_sheet(sprite(pal), tmp_path / "sprite.png", report=review(sprite(pal), "sprite"))
     assert p2.exists()
+
+
+# ---------------------------------------------------------------- cinematic
+def _night(lamps=1):
+    from studio.palette import load_palette
+    p = load_palette("mood-night-blue-snow")
+    c = Canvas(320, 180, p, fill="amb_2")
+    c.rect(0, 0, 320, 60, "amb_1")
+    c.rect(0, 120, 320, 60, "amb_4")                    # snow, blue
+    c.rect(0, 160, 320, 20, "amb_0")
+    for i in range(lamps):
+        x = 200 - 120 * i
+        c.rect(x - 4, 44, 12, 12, "acc_0")             # 144 px = 0.25% of the frame
+        c.rect(x - 2, 46, 8, 8, "acc_1")
+        c.rect(x, 48, 4, 4, "acc_2")
+        c.rect(x - 6, 118, 16, 3, "key_3")
+    return c
+
+
+def test_cinematic_night_passes_style_targets():
+    from studio.review import cinematic_stats
+    c = _night()
+    rep = review(c, "cinematic", focal=(190, 44, 24, 24))
+    st = rep.stats
+    assert st["mood"] == "night" and st["mood_auto"] == "night"
+    for name in ("dark_share", "highlight_share", "dominant_hue", "accent_share",
+                 "accent_contrast", "accent_hue", "light_sources", "focal_contrast", "focal_light"):
+        assert rep.status(name) == "pass", rep[name].line()
+    assert st["lights"] == 1 and 0.002 <= st["accent_area"] <= 0.01
+    assert cinematic_stats(c)["dominant"] >= 0.8
+    assert "stats:" in rep.summary()
+
+
+def test_cinematic_flags_grey_bright_frame_and_many_lights():
+    from studio.palette import load_palette
+    c = _night(lamps=2)
+    assert review(c, "cinematic")["light_sources"].value == 2
+    assert review(c, "cinematic").status("light_sources") == "warn"
+    p = load_palette("mood-pastel-day")
+    d = Canvas(320, 180, p, fill="amb_6")
+    rep = review(d, "cinematic")
+    assert rep.stats["mood"] == "day"
+    assert rep.status("dark_share") == "warn"              # no dark anchor
+    rn = review(d, "cinematic", mood="night")
+    assert rn.status("dark_share") == "fail" and not rn.ok
+
+
+def test_cinematic_motion_and_pulse():
+    from studio.fx import CycleSpec, add_cycle_slots, paint_phase, render_cycled
+    c = _night()
+    p2, slots = add_cycle_slots(c.palette, {"w": ["amb_4", "amb_5", "amb_6", "amb_5"]})
+    c2 = Canvas(c.w, c.h, p2)
+    c2.data = c.data.copy()
+    paint_phase(c2, slots["w"], (0, 130, 320, 10), axis="water")
+    fr = render_cycled(c2, [CycleSpec.slots(slots["w"], 8)], 2, 12)
+    rep = review(fr, "cinematic")
+    assert 0 < rep.stats["motion"] <= 0.06 and rep.status("motion") == "pass"
+    assert rep.status("loop_seam") == "pass"

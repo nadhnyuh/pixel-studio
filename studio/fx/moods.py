@@ -126,14 +126,22 @@ def build_mood(name: str) -> dict:
     ramps = {"ambient": amb, "key": key, "accent": acc, "fog": fog, "material": mat}
     for k, v in (r.get("extra") or {}).items():
         ramps[k] = list(v)
-    colors = _uniq([c for v in ramps.values() for c in v])
+    # name each colour after the first ramp it appears in, accent before key
+    # (so the lamp colours are acc_0.. and the bridges key_0..)
+    order = ["ambient", "accent"] + [k for k in ramps if k not in ("ambient", "accent", "key")] \
+        + ["key"]
+    colors = _uniq([c for k in order for c in ramps[k]])
     names, seen = [], {}
     short = {"ambient": "amb", "key": "key", "accent": "acc", "fog": "fog", "material": "mat"}
-    for k, v in ramps.items():
-        for i, c in enumerate(v):
+    for k in order:
+        i = 0
+        for c in ramps[k]:
             if c not in seen:
                 seen[c] = f"{short.get(k, k)}_{i}"
                 names.append(seen[c])
+                i += 1
+    ramps = {k: ramps[k] for k in ["ambient", "key", "accent", "fog", "material"]
+             + [k for k in ramps if k not in ("ambient", "key", "accent", "fog", "material")]}
     named = {k: [seen[c] for c in v] for k, v in ramps.items()}
     return {
         "name": f"mood-{name}",
