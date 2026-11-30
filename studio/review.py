@@ -480,7 +480,8 @@ def load_review_input(path, scale: int | None = None, palette=None):
 
 def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
            text=None, mask=None, bg: str | None = None, max_colors: int | None = None,
-           mood: str | None = None, layers=None, scale: int | None = None) -> Report:
+           mood: str | None = None, layers=None, scale: int | None = None,
+           figures=None) -> Report:
     """Run the self-review checklist on a Canvas or a list of frames.
 
     Args:
@@ -502,6 +503,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         max_colors: override the colour-count fail limit.
         mood: cinematic only: ``'night'`` or ``'day'`` target set
             (default: auto from median L < NIGHT_MEDIAN_L).
+        figures: cinematic only: people in the frame for ``figure_readable``, each an
+            ``(x, y, w, h)`` rect or a bool ``(h, w)`` mask (``person(..., out=d)['rect']``).
     Returns:
         :class:`Report`.
     """
@@ -696,7 +699,7 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         add(Check("loop_seam", SKIP, None, "", "single image"))
         add(Check("flicker", SKIP, None, "", "single image"))
     if kind == "cinematic":
-        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood, ex, text, layers)
+        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood, ex, text, layers, figures)
     return rep
 
 
@@ -849,7 +852,7 @@ def fx_speck_mask(canvas, min_dl: float = 0.18) -> np.ndarray:
     return (d != TRANSPARENT) & (diff_min >= min_dl)
 
 
-def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None, layers=None):
+def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None, layers=None, figures=None):
     st = cinematic_stats(frames, bg, focal)
     mood = mood or st["mood_auto"]
     if mood not in ("night", "day"):
@@ -916,6 +919,7 @@ def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None, layers=N
         add(Check("pulse", PASS if st["pulse"] <= PULSE else WARN, st["pulse"],
                   f"busiest step / mean step of changed px, warn>{PULSE}"))
     _scene_checks(rep, frames, bg, ex, text, layers)
+    _figure_check(rep, frames[0], bg, figures)
 
 
 def _box(a: np.ndarray, k: int, axis=None) -> np.ndarray:
@@ -1083,6 +1087,77 @@ def _depth_check(rep, L, C, lab, acc, ex, layers=None):
     rep.checks.append(Check("depth", WARN if bad else PASS, round(spread, 3),
                             f"mean L spread back/mid/front >={DEPTH_MIN_SPREAD}, back not darker than mid, paler or cooler",
                             "; ".join(bad) or f"L {lb:.2f}/{lm:.2f}/{lf:.2f}"))
+
+
+FIG_SMALL_H = 48        #: figures up to this tall are "small": contrast must carry them
+FIG_CONTRAST = 0.12     #: min p75 |dL| of figure px vs the ring around it (OKLab L)
+FIG_FILL = 0.80         #: silhouette px / bbox area above this = a block, not a person
+FIG_HEAD = 0.85         #: head-rows width (top 1/7) / shoulder-band width above this = no neck/head step
+FIG_LEVELS = 3          #: distinct palette colours (>=2% of the figure) a body needs
+
+
+def _dilate(m, r):
+    out = m.copy()
+    for _ in range(r):
+        g = out.copy()
+        for dy, dx in _N4:
+            g |= _shift(out, dy, dx, False)
+        out = g
+    return out
+
+
+def _figure_check(rep, c0, bg, figures):
+    """``figure_readable`` (cinematic, warn-only): each declared person must have
+    contrast against the ring around it (small figures), a non-boxy silhouette
+    (fill ratio, head narrower than the shoulders) and >= 3 tones inside."""
+    add = rep.checks.append
+    if not figures:
+        add(Check("figure_readable", SKIP, None, "", "no figures given"))
+        return
+    h, w = c0.data.shape
+    rgb = _rgb_over(c0, bg)
+    L = srgb_to_oklab(np.clip(rgb, 0, 255))[..., 0]
+    problems, worst = [], 9.0
+    for k, fg in enumerate(figures):
+        if isinstance(fg, (tuple, list)) and len(fg) == 4 and not hasattr(fg[0], "__len__"):
+            x, y, bw, bh = (int(v) for v in fg)
+            box = np.zeros((h, w), bool)
+            box[max(0, y):max(0, y + bh), max(0, x):max(0, x + bw)] = True
+            ring = _dilate(box, 4) & ~box
+            med = float(np.median(L[ring])) if ring.any() else float(np.median(L))
+            m = box & (np.abs(L - med) > 0.03)
+        else:
+            m = np.asarray(fg, bool)
+            ring = _dilate(m, 4) & ~m
+            med = float(np.median(L[ring])) if ring.any() else float(np.median(L))
+        if m.sum() < 8:
+            problems.append(f"#{k}: no silhouette distinguishable from the ground")
+            worst = 0.0
+            continue
+        fx, fy, fw, fh = _bbox(m)
+        contrast = float(np.percentile(np.abs(L[m] - med), 75))
+        worst = min(worst, contrast)
+        tag = f"#{k} ({fw}x{fh})"
+        if fh <= FIG_SMALL_H and contrast < FIG_CONTRAST:
+            problems.append(f"{tag}: contrast {contrast:.2f} < {FIG_CONTRAST} vs ground (add rim light / value gap)")
+        fill = float(m.sum()) / (fw * fh)
+        sub = m[fy:fy + fh, fx:fx + fw]
+        widths = sub.sum(1)
+        hr = max(1, round(fh / 7))
+        top = int(widths[:hr].max())
+        sho = int(widths[hr:max(hr + 1, round(fh * 0.45))].max()) if fh >= 5 else top
+        head = top / max(sho, 1)
+        if fill > FIG_FILL or head > FIG_HEAD:
+            problems.append(f"{tag}: boxy (fill {fill:.2f}, head/shoulder {head:.2f})")
+        cols = c0.data[m]
+        cnt = np.bincount(cols[cols != TRANSPARENT], minlength=256)
+        ntone = int((cnt >= 0.02 * m.sum()).sum())
+        if ntone < FIG_LEVELS:
+            problems.append(f"{tag}: flat ({ntone} tones, want >={FIG_LEVELS})")
+    add(Check("figure_readable", WARN if problems else PASS, round(worst, 3),
+              f"p75 |dL| vs ring >={FIG_CONTRAST} (figures <={FIG_SMALL_H}px), fill <={FIG_FILL}, "
+              f"head/shoulder <={FIG_HEAD}, >={FIG_LEVELS} tones",
+              "; ".join(problems)))
 
 
 def _scene_checks(rep, frames, bg, ex, text, layers=None):

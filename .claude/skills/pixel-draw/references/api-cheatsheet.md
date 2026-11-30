@@ -80,3 +80,5 @@ if __name__ == "__main__":
 | `export.phone_sheet(c,path,crops=None)` | phone-size check PNG: 16:9 + 9:16 crops + squint thumbs |
 | `parts.props.contact_shadow(c,x,y,w)` / `floor_boards(c,y,x0,x1,step,length,rows)` | floor shadow line / sparse plank dashes |
 | `parts.props.winged_coin(c,x,y,r,wing_up)` / `wallet(c,x,y)` | flying gold coin with wings / empty open wallet |
+| person | `figure.person(c, x, ground_y, h=28, pose='stand'\|'walk'\|'sit'\|'fish', facing=1, light_dir=1, colors=, coat=True, hat='beanie'\|'cap'\|'hood'\|None, tool=None\|'rod'\|'umbrella', seat_h=None, shadow=True, line_to=None, out=d)`: head 1/7, rounded shoulders, flared coat, 3-tone shading + 1px warm rim on the `light_dir` side (+1 = light on the right) + cast shadow away from it; `x` = centre col, `ground_y` = sole row, h 14-80 incl. hat; `out['rect']` = (x,y,w,h) for `review(figures=)`; `seat_h` makes `sit`/`fish` seated |
+| figure_readable | `review(frames, 'cinematic', figures=[(x,y,w,h) or bool mask])` (warn-only): small figure (<=48px) needs p75 abs dL >= 0.12 vs the ring around it, silhouette not boxy (fill <= .8, head rows narrower than shoulders), >= 3 tones inside |

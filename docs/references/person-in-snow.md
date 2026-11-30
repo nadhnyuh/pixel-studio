@@ -5,3 +5,4 @@
 - Bóng đổ: dài, ngược hướng đèn, mờ dần, méo theo mặt đất; bóng xanh tối (không đen).
 - Chất liệu: len/áo phao = khối tròn, khăn quàng 1 mảng màu nhấn nhỏ; tuyết đọng vai/mũ 1–2 pixel trắng.
 - Liên hệ cảnh: đứng gần/trong vũng sáng hoặc dấu chân dẫn tới nó; hơi thở/ô che tạo điểm nhấn.
+- Code: `studio.parts.figure.person(c, x, ground_y, h, pose=, light_dir=, tool='umbrella')` làm sẵn tỉ lệ/viền sáng/bóng đổ; kiểm bằng `review(..., 'cinematic', figures=[out['rect']])`.
