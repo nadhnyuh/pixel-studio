@@ -8,6 +8,8 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 - **snow-lamp — nhành cây chết**: cành đều, song song, nét mảnh không giảm dần → thân dày 3–4px thu dần còn 1px, cành rẽ góc lệch, tuyết đọng lệch trên mặt trên cành, không đều khoảng.
 - **Cả 3 — thiếu chiều sâu**: màu đẹp nhưng lớp tiền/trung/hậu cùng độ sáng-bão hòa (rõ nhất snow-lamp: hậu cảnh gần như cùng xanh navy với trung cảnh) → hậu cảnh nhạt hơn + lạnh hơn + ít bão hòa, trung cảnh trung gian, tiền cảnh tối nhất/bão hòa nhất; luôn có vật khung tiền cảnh (cành, đá, lan can).
 
+- **Cả khung một tông màu** thua trong so cặp của người dùng (8 cặp, hướng chưa chắc) → luôn có ≥2 họ màu lạnh-ấm quanh tâm điểm, trời có vật thể (mặt trời/mây khối/sao), tâm điểm rõ (người + nguồn sáng).
+
 ## Ánh sáng
 - Vũng sáng như **bia bắn/miếng dán**: elip đồng tâm đều + viền checker → méo bán kính ±2px bằng nhiễu, mép Bayer4, lõi vũng tối hơn kính đèn, vòng ngoài pha màu lạnh của nền (không be/xám bùn).
 - Quầng đèn là **đĩa phẳng** → nhiều bậc mềm, không lộ mép.

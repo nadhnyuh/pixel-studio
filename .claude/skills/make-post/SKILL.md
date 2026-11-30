@@ -21,14 +21,14 @@ default**; add Vietnamese only if the user asked for a VN post. Checklist and ca
 4. **Render** from the **square 320×320 master** (the house format; reference-study §8). Cut both
    crops with `studio.export.crop_master` (16:9 = rows 70–250 → 1920×1080; 9:16 = cols 70–250 →
    1080×1920 at ×6). Keep focal light and text inside the central 180×180. Write a short
-   `final/make_post.py` that imports `scene` from `../scene.py`:
+   `final/make_post.py` that imports `scene` from the work's latest scene file (`../scene.py`, or the highest `../scene_vN.py` — the one `final/` was rendered from; see brief.md status):
    ```python
    from studio.export import crop_master
    frames = render_loop(scene, LOOP, 12)                       # or [scene(0)] for a still
    wide = [crop_master(f, "16x9") for f in frames]             # primary, 1920×1080
    save_mp4(wide, FINAL / "loop_16x9.mp4", fps=12, scale=6, repeat=R)   # R loops → 6–15 s total
    tall = [compose_vertical(crop_master(f, "9x16"), TEXT) for f in frames]  # 1080×1920 + text
-   save_mp4(tall, FINAL / "post.mp4", fps=12, scale=6, repeat=R)
+   save_mp4(tall, FINAL / "post.mp4", fps=12, scale=1, repeat=R)    # compose_vertical already returns 1080×1920
    save_mp4([crop_master(f, "9x16") for f in frames], FINAL / "post_notext.mp4", fps=12, scale=6, repeat=R)
    save_png(tall[0], FINAL / "cover.png")                      # frame 0 = cover + hook
    ```
