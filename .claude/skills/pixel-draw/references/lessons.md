@@ -29,6 +29,7 @@ Mỗi khi người dùng/phê bình chỉ ra lỗi mới: thêm 1 dòng vào đ�
 - **Xe máy trông nghiêng/đổ** (người dùng bắt): đầu xe chéo, thân là khối đen, không thấy bánh chạm đất → vẽ thẳng đứng nhìn ngang, 2 bánh chạm đất, yên/thân rõ; chân chống nghiêng ≤3°. Kiểm vật nhân tạo (xe, ghế, cột) có **đứng thẳng và chạm đất** không.
 
 ## Bố cục & câu chuyện
+- Nhân vật **xám trung tính, ngồi ngoài nón đèn** (cách cột 40px) → thumbnail đọc là cọc/đá dù code có rim; đặt trong nón ≤12px từ cột, viền ấm ≥6px phía đèn, 1 khối màu ấm (khăn) ≥2×3px (pier-lantern v3).
 - Người/ghế/đèn **xếp hàng ngang**, không liên kết → dấu chân/đường dẫn nối nhân vật với ánh sáng; viền sáng 1px phía đèn.
 - Tiền cảnh **trống** → gò/vật thể có texture; chi tiết dồn về tâm điểm (mật độ cạnh tâm ≥1.5× trung bình).
 - **Không chừa chỗ chữ** hoặc chữ đè vùng rối/sáng → chừa dải tối phẳng trước khi vẽ.
