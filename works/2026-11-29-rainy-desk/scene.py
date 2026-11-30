@@ -15,7 +15,7 @@ from studio.animate import cycle, loop_seam_score, render_loop, saw  # noqa: E40
 from studio.canvas import Canvas  # noqa: E402
 from studio.export import compose_vertical, save_mp4, save_png  # noqa: E402
 from studio.palette import load_palette  # noqa: E402
-from studio.parts.light import glow, light_cone  # noqa: E402
+from studio.parts.light import WARM, glow  # noqa: E402
 from studio.parts.sky import sky, stars  # noqa: E402
 from studio.parts.trees import treeline  # noqa: E402
 from studio.parts.weather import rain  # noqa: E402
@@ -25,7 +25,7 @@ PAL = load_palette("house")
 OUT = HERE / "out"
 WIN = (40, 46, 100, 112)           # window glass x, y, w, h
 DESK_Y = 226                        # desk top surface row
-LAMP = (44, 168)                    # bulb position
+LAMP = (46, 184)                    # bulb position
 
 
 def outside():
@@ -55,10 +55,10 @@ def room():
     """Static room with a transparent hole where the window glass is."""
     c = Canvas(W, H, PAL)
     c.rect(0, 0, W, DESK_Y, "night_2")                          # back wall
-    for yy in range(0, DESK_Y, 9):                              # faint wallpaper stripes
-        c.rect(0, yy, W, 1, "night_1") if False else None
-    for xx in range(4, W, 12):
+    for xx in range(4, W, 12):                                  # wallpaper stripes
         c.rect(xx, 0, 1, DESK_Y, "night_1")
+        for yy in range(3, DESK_Y, 8):
+            c.px(xx + 6, yy, "night_3")                         # tiny dot motif
     x, y, w, h = WIN
     # window frame + sill
     c.rect(x - 5, y - 5, w + 10, h + 10, "wood_0")
@@ -76,12 +76,12 @@ def room():
     for side in (0, 1):
         cx0 = x - 22 if side == 0 else x + w + 6
         for i in range(16):
-            tone = ("red", "rose", "red", "orange")[i % 4] if i % 4 != 3 else "rose"
+            tone = ("rose", "red", "rose", "night_2")[i % 4]           # folds, night-dimmed
             top = y - 12
             bot = y + h + 2 + (i % 5)
             c.rect(cx0 + i, top, 1, bot - top, tone)
         c.rect(cx0 - 2, y - 14, 20, 2, "wood_0")                # rod
-        c.rect(cx0 + 4, y + h // 2 + 6, 8, 2, "sun_2")          # tie-back
+        c.rect(cx0 + 4, y + h // 2 + 6, 8, 2, "wood_2")         # tie-back
     c.rect(x - 30, y - 15, w + 60, 1, "wood_1")
     # plant on the sill
     px_, py_ = x + 12, y + h + 4
@@ -91,7 +91,8 @@ def room():
         c.line(px_ + dx, py_ + dy, px_ + dx + (dx - 4) // 2, py_ + dy - ln, "grass_2")
         c.px(px_ + dx + (dx - 4) // 2, py_ + dy - ln, "grass_3")
     # candle jar on the sill (right)
-    c.rect(x + w - 18, y + h - 2, 6, 6, "sky_1").rect(x + w - 17, y + h, 4, 3, "cream")
+    c.rect(x + w - 18, y + h - 1, 6, 5, "orange").rect(x + w - 18, y + h - 1, 6, 1, "sun_2")
+    c.rect(x + w - 17, y + h - 1, 4, 1, "cream")
     # desk
     c.rect(0, DESK_Y, W, 4, "wood_2")
     c.rect(0, DESK_Y, W, 1, "wood_3")
@@ -126,24 +127,24 @@ def room():
     lx, ly = LAMP
     c.rect(20, DESK_Y - 3, 18, 3, "wood_0").rect(21, DESK_Y - 4, 16, 1, "wood_1")
     c.line(28, DESK_Y - 4, 22, DESK_Y - 30, "wood_0").line(29, DESK_Y - 4, 23, DESK_Y - 30, "wood_1")
-    c.line(22, DESK_Y - 30, lx - 4, ly - 4, "wood_0").line(23, DESK_Y - 30, lx - 3, ly - 4, "wood_1")
-    c.polygon([(lx - 6, ly - 8), (lx + 2, ly - 10), (lx + 9, ly + 1), (lx - 7, ly + 2)], "orange")
-    c.polygon([(lx - 6, ly - 8), (lx + 2, ly - 10), (lx + 3, ly - 8), (lx - 4, ly - 6)], "sun_2")
-    c.line(lx - 7, ly + 2, lx + 9, ly + 1, "sun_1")              # bright lower rim
+    c.line(22, DESK_Y - 30, lx - 2, ly - 9, "wood_0").line(23, DESK_Y - 30, lx - 1, ly - 9, "wood_1")
+    c.polygon([(lx - 4, ly - 9), (lx + 4, ly - 9), (lx + 10, ly + 3), (lx - 9, ly + 3)], "red")
+    c.polygon([(lx - 4, ly - 9), (lx + 1, ly - 9), (lx - 2, ly + 3), (lx - 9, ly + 3)], "orange")
+    c.rect(lx - 3, ly - 10, 6, 1, "rose")
+    c.line(lx - 9, ly + 3, lx + 10, ly + 3, "sun_1")             # bright lower rim
     return c
 
 
 def light(c):
-    """Warm lamp light (static) + cool grade away from it."""
+    """Warm lamp light (static): glow on the wall + pool on the desk. Only
+    warm colours may appear inside the light (no grey-blue mixes)."""
     lx, ly = LAMP
-    keep = ["sun_1", "cream"]
-    light_cone(c, (lx + 1, ly - 2), (lx - 22, DESK_Y + 3), (lx + 52, DESK_Y + 3),
-               "sun_2", 0.4, 0.08, protect=keep)
-    glow(c, lx + 1, ly + 3, 70, core=0, color="sun_2",
-         rings=((0.3, 0.42, 0.08), (0.6, 0.25, 0.04), (1.0, 0.12, 0.0)), protect=keep)
-    glow(c, lx + 14, DESK_Y, 34, core=0, color="sun_1", squash=0.22,
-         rings=((0.5, 0.45, 0.10), (1.0, 0.25, 0.04)), protect=keep)    # pool on the desk
-    c.px(lx, ly + 2, "cream").px(lx + 1, ly + 2, "cream")       # bulb
+    keep = ["sun_1", "cream", "sun_2", "orange"]
+    glow(c, lx + 1, ly + 4, 50, core=0, color="sun_2", candidates=WARM + ("night_3",),
+         rings=((0.42, 0.42, 0.08), (1.0, 0.16, 0.03)), protect=keep, soft=8)
+    glow(c, lx + 12, DESK_Y + 1, 46, core=0, color="sun_1", squash=0.22, candidates=WARM,
+         rings=((0.5, 0.6, 0.14), (1.0, 0.32, 0.06)), protect=keep, soft=3)   # desk pool
+    c.px(lx, ly + 3, "cream").px(lx + 1, ly + 3, "cream")       # bulb
     return c
 
 
@@ -167,8 +168,6 @@ def scene(t):
     # candle flame flicker (4 poses) + tiny glow
     fx, fy = x0 + ww - 15, y0 + hh - 4
     pose = cycle(t, 1, 4)
-    glow(c, fx, fy - 1, 9 + (0, 1, 0, -1)[pose], core=0, color="sun_1",
-         rings=((0.5, 0.35, 0.06), (1.0, 0.18, 0.02)), dither_edge=False)
     c.px(fx, fy - 1, "sun_1").px(fx, fy - 2 - (pose == 1), "sun_2")
     # mug steam: two wisps rising and fading, period 2 s
     for k in range(2):
@@ -188,7 +187,7 @@ def main():
     save_png(frames[0], OUT / "still_180x320.png")
     tall = [compose_vertical(f) for f in frames]
     save_png(tall[0], HERE / "final" / "final.png")
-    save_mp4(tall, OUT / "rainy_desk.mp4", fps=12)
+    save_mp4(tall, HERE / "final" / "rainy_desk.mp4", fps=12)
     print("colours used:", len(np.unique(frames[0].data)))
 
 

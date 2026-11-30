@@ -1,1 +1,21 @@
-"""Reusable drawing parts (see README in module docstrings)."""
+"""Reusable drawing parts built on studio.canvas (recipes: docs/research/recipes.md).
+
+Every part draws onto a Canvas you pass in (or returns a sprite Canvas),
+takes position/size, overridable palette colour names (``colors={...}``,
+defaults are house-palette names) and a ``seed``; animated parts take ``t``
+and a ``period`` that must divide the loop. Number tags in the code:
+``[recipe]`` = from recipes.md, ``[tuned]`` = picked by eye on sample works.
+
+    sky.py        sky(day|sunset|night), stars (twinkle), sun (halo rings), moon
+    clouds.py     cumulus / make_cumulus (breathing puffs), cloud_bank (far, flat)
+    land.py       hill + hill_profile (atmospheric depth presets), grass_texture,
+                  flowers, grass_tufts (wind sway), path (lead-in)
+    trees.py      round_tree, pine_tree, blossom_tree (falling petals), treeline
+    mountains.py  mountain_range (lit/shadow faces, snow, 3 depth presets), haze_band
+    water.py      lake (reflection + ripples + streaks), waterfall
+    house.py      house (front view, lit windows + spill, chimney), smoke
+    weather.py    rain (2 layers, splashes), snow
+    light.py      glow (palette-mapped rings, WARM candidates), light_cone, grade
+    chibi.py      Chibi spec + chibi / chibi_frames / sheet (24 or 32 px)
+    mascots.py    bao, nha, dom mascot candidates + frames()
+"""

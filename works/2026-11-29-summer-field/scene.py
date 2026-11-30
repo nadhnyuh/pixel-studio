@@ -119,7 +119,7 @@ def main():
     save_png(frames[0], OUT / "still_180x320.png")
     tall = [compose_vertical(f) for f in frames]
     save_png(tall[0], HERE / "final" / "final.png")
-    save_mp4(tall, OUT / "summer_field.mp4", fps=12)
+    save_mp4(tall, HERE / "final" / "summer_field.mp4", fps=12)
     print("colours used:", len(np.unique(frames[0].data)))
 
 

@@ -134,6 +134,7 @@ def nha(pal, stretch: int = 0, expr: str = "idle", smoke: int = 0, stalk: int = 
     c.rect(wx - 2, wy - 1, ww + 4, 1, "rose")                  # eave line
     c.rect(wx + ww // 2 - 3, wy - 6, 1, 1, "orange")
     c.rect(wx + 11, wy - 9, 3, 4, "wood_1").rect(wx + 13, wy - 9, 1, 4, "wood_0")  # chimney
+
     # round lit window
     c.circle(wx + 5, wy + 5, 2, "wood_0", fill=True)
     c.circle(wx + 5, wy + 5, 1, "sun_1", fill=True)
@@ -155,7 +156,7 @@ def nha(pal, stretch: int = 0, expr: str = "idle", smoke: int = 0, stalk: int = 
         # face: smile + blush
         ey = 22
         c.rect(hx + 1, ey, 2, 1, "orange").rect(hx + 8, ey, 2, 1, "orange")
-        c.px(hx + 4, ey + 1, "skin_0").px(hx + 5, ey + 2, "skin_0").px(hx + 6, ey + 1, "skin_0")
+        c.px(hx + 4, ey + 1, "wood_1").px(hx + 5, ey + 2, "wood_1").px(hx + 6, ey + 1, "wood_1")
     else:
         # shy: hid in the house, two eyes peeking out of the door + sweat drop
         c.rect(wx + 9, wy + 6, 3, 6, "wood_0")
@@ -167,7 +168,7 @@ def nha(pal, stretch: int = 0, expr: str = "idle", smoke: int = 0, stalk: int = 
     for k in range(2):
         u = ((smoke + 2 * k) % 4) / 4
         px_, py_ = wx + 12 + int(u * 3), wy - 11 - int(u * 6)
-        c.rect(px_, py_, 2, 2, "cream" if u < 0.5 else "sky_3")
+        c.rect(px_, py_, 2, 2, "cream" if u < 0.5 else "haze")
     return c
 
 

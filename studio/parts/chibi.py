@@ -24,10 +24,10 @@ from ._util import rng
 LAYOUT = {
     32: dict(head=(7, 4, 18, 15), eyes=((11, 12), (19, 12)), eye=(2, 3), mouth=(15, 16),
              blush=((9, 15), (21, 15)), body=(10, 19, 12, 8), arm_y=(20, 25),
-             legs=((12, 27), (17, 27)), leg=(3, 4), hair_bottom=8, side_len=(15, 17, 12)),
+             legs=((12, 27), (17, 27)), leg=(3, 5), hair_bottom=8, side_len=(15, 17, 12)),
     24: dict(head=(5, 3, 14, 11), eyes=((8, 9), (14, 9)), eye=(2, 2), mouth=(11, 12),
              blush=((6, 11), (16, 11)), body=(7, 14, 10, 6), arm_y=(15, 18),
-             legs=((9, 20), (13, 20)), leg=(2, 3), hair_bottom=6, side_len=(11, 12, 9)),
+             legs=((9, 20), (13, 20)), leg=(2, 4), hair_bottom=6, side_len=(11, 12, 9)),
 }
 
 

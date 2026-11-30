@@ -35,18 +35,31 @@ def mix_index(pal, a, b, t: float) -> int:
 
 
 def tint_lut(pal, toward, amount: float, lighten: float = 0.0,
-             exclude=()) -> np.ndarray:
+             exclude=(), candidates=None) -> np.ndarray:
     """256-entry LUT mapping each palette index to the nearest palette colour
     after mixing it ``amount`` toward colour ``toward`` (OKLab) and adding
     ``lighten`` to L. Used for glow rings, fog, night grading, reflections.
-    Transparent stays transparent. Indices in ``exclude`` map to themselves."""
+    Transparent stays transparent. Indices in ``exclude`` map to themselves.
+    ``candidates``: optional colour refs the result may use (each source
+    colour may always stay itself), e.g. only warm colours for lamp light,
+    so an indigo wall never turns grey-blue under a yellow lamp."""
     lut = np.arange(256, dtype=np.uint8)
     lab = pal.lab.copy()
     target = pal.lab[pal.index(toward)]
     lab = (1 - amount) * lab + amount * target
     lab[:, 0] = np.clip(lab[:, 0] + lighten, 0, 1)
     rgb = np.clip(np.round(oklab_to_srgb(lab)), 0, 255)
-    lut[:len(pal)] = pal.nearest(rgb)
+    if candidates is None:
+        lut[:len(pal)] = pal.nearest(rgb)
+    else:
+        cand = np.array(sorted({pal.index(k) for k in candidates}))
+        tlab = srgb_to_oklab(rgb)
+        for i in range(len(pal)):
+            ids = np.union1d(cand, [i])
+            d = ((pal.lab[ids] - tlab[i]) ** 2).sum(-1)
+            j = int(ids[np.argmin(d)])
+            # never darker than the source when lightening
+            lut[i] = j if (lighten < 0 or pal.lab[j, 0] >= pal.lab[i, 0] - 1e-6) else i
     for e in exclude:
         i = pal.index(e)
         lut[i] = i
