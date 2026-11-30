@@ -32,3 +32,11 @@ seam 0; dark 86%; accent 1 nguồn, 0.36% diện tích, L .73; floor .118; hue 0
 - `fx.light_pool(..., shape='irregular')`/halo vỡ nhiễu để tránh đĩa tròn; `fx.reflection(source='lights')` giúp tạo vệt dọc đứt quãng sát nguồn mà không cần tự lọc `lamp_only`.
 - `light_ramp(key=...)` phải là tên cột đầy đủ (`acc_1`), thông báo lỗi `KeyError 'acc'` không gợi ý; nên nhận tiền tố. `fog_layer.offset` cần ghi rõ "bội của canvas.w".
 - review: orphans nên tự loại sao/hạt sáng (FX) không cần mask thủ công.
+
+## v2 — vẽ lại bằng parts mới (toolsmith 009d9ac), 3 vòng
+1. Thay tự viết bằng `pier.pier/sailboat/rowboat` (màu truyền `colors=` mood: mặc định là tên house -> KeyError), `reeds.reeds`, `weather.moths/fireflies` (cũng phải truyền colors), `light_pool(shape='irregular')`, `reflection(lights=[LAMP])`. Vũng sáng không còn bia bắn (nhưng hơi méo hình tim, irregularity .35 hơi cao -> thử .2).
+2. Motion 0.6% -> 2.0%: sheen phản chiếu phủ 80 hàng nước, ripple (2,6), + lớp sương mặt nước cuộn ngược (offset bội W).
+3. Orphans (dither nước/sương, 2.7%): bỏ dither ở sheen, soft .3 ở sương -> 1.9%. Thử `mask=` thì orphan 0.3% nhưng `orphan_fx_mask` WARN (che 55% khung) -> bỏ, không gian lận.
+Số cuối: seam 0; motion ~1.9-2.0% (sát ngưỡng); dark 77%; colors 15 (cần 20); orphans 1.9% WARN; values .24 WARN; thumbnail .083 WARN; p99 .74 PASS; accent 1 nguồn PASS.
+Yếu: thuyền buồm nổi bật quá, thân thuyền/trụ cầu chìm vào tối, halo hơi hình tim, màu còn ít.
+Thiếu: parts mặc định màu tên house -> nên auto-map theo palette (ramp mat_/acc_); review orphan chưa miễn dither của reflection/fog.

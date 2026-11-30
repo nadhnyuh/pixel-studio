@@ -1,29 +1,34 @@
-review cinematic 320x180 x96 frames: OK (20 pass, 4 warn, 0 fail)
+review cinematic 320x180 x96 frames: OK (23 pass, 4 warn, 0 fail)
   [PASS] colors: 26 (pass<=48, fail>64)
   [PASS] palette: 1 - indexed to 'mood-night-blue-snow' (no reference given)
-  [WARN] orphans: 0.0173 (pass<0.5% of opaque px)
-  [PASS] specks: 0.02 (1-2px components, warn>3%)
-  [PASS] elbows: 12 (pass<=0.2% of px)
+  [WARN] orphans: 0.0187 (pass<0.5% of opaque px)
+  [PASS] specks: 0.0221 (1-2px components, warn>3%)
+  [PASS] elbows: 20 (pass<=0.2% of px)
   [PASS] silhouette: 3.05 (focal vs surroundings, pass>=3.0) - auto focal (160, 36, 80, 36)
-  [WARN] values: 0.183 (L p95-p5, pass>=0.45) - 2/5 value levels used
-  [WARN] thumbnail: 0.077 (std L at 80x45, pass>=0.1)
+  [WARN] values: 0.238 (L p95-p5, pass>=0.45) - 2/5 value levels used
+  [WARN] thumbnail: 0.083 (std L at 80x45, pass>=0.1)
   [SKIP] safe_zone:  - no text/focal boxes given
   [PASS] banding: 0 (hotspots, warn>4)
   [SKIP] pillow:  - sprites only
   [PASS] loop_seam: 0 (pass<=0.25, fail>1.0)
   [PASS] flicker: 0 (px toggling for >=6 frames)
-  [PASS] dark_share: 0.827 (L<0.25 share, pass>=60% [night]) - L<0.4: 97%
-  [PASS] highlight_share: 0.0037 (L>0.75 share, pass<=1% [night]) - only lamp cores, moon, stars
+  [PASS] dark_share: 0.775 (L<0.25 share, pass>=60% [night]) - L<0.4: 96%
+  [PASS] highlight_share: 0.0042 (L>0.75 share, pass<=1% [night]) - only lamp cores, moon, stars
   [PASS] key_value: 0.742 (p99 L in 0.65-0.8 [night]) - median 0.2
   [PASS] floor: 0.118 (p05 L >= 0.1 (H.264-safe))
-  [WARN] mood_colors: 13 (colours >=0.2% area in 20-30 [night])
-  [PASS] dominant_hue: 0.987 (chroma in best 90deg arc, pass>=0.8) - hue 268.5
-  [PASS] saturation: 0.0016 (C>0.12 share, pass<=15%) - shadow C 0.0718
-  [PASS] accent_share: 0.0036 (C>=0.1&L>=0.55 area, pass 0.2%-1%) - C 0.114 L 0.734
-  [PASS] accent_contrast: 0.534 (accent L - median L, pass>=0.35)
-  [PASS] accent_hue: 170 (vs dominant: <30 or >100 deg) - complement-ish
+  [WARN] mood_colors: 15 (colours >=0.2% area in 20-30 [night])
+  [PASS] dominant_hue: 0.984 (chroma in best 90deg arc, pass>=0.8) - hue 261.5
+  [PASS] saturation: 0.0031 (C>0.12 share, pass<=15%) - shadow C 0.0722
+  [PASS] accent_share: 0.0054 (C>=0.1&L>=0.55 area, pass 0.2%-1%) - C 0.116 L 0.707
+  [PASS] accent_contrast: 0.507 (accent L - median L, pass>=0.35)
+  [PASS] accent_hue: 175 (vs dominant: <30 or >100 deg) - complement-ish
   [PASS] light_sources: 1 (exactly 1 accent light)
-  [PASS] motion: 0.0062 (px changing per frame, pass<=6%)
-  [PASS] pulse: 1.61 (busiest step / mean step of changed px, warn>3.0)
-  stats: mood_auto=night, median_L=0.2, p05_L=0.118, p99_L=0.742, dark=0.827, dark40=0.967, high=0.0037, colors=13, hichroma=0.0016, shadow_C=0.0718, dominant=0.987, dominant_hue=268, accent_area=0.0036, accent_C=0.114, accent_L=0.734, accent_dL=0.534, accent_hue_delta=170, lights=1, motion=0.0062, pulse=1.61, mood=night
+  [PASS] motion: 0.0217 (px changing per frame, pass 2%-6%)
+  [PASS] pulse: 1.54 (busiest step / mean step of changed px, warn>3.0)
+  [PASS] target_rings: 0 (concentric annuli around the brightest spot, warn>=3)
+  [PASS] straight_band: 0 (edge-to-edge 1-colour stripes <=8px thick through content, warn>0)
+  [PASS] outshine: 0 (neutral px as bright as the accent peak (L 0.82), warn>0.2%)
+  [SKIP] text_clutter:  - no text boxes given
+  [SKIP] orphan_fx_mask:  - no mask given
+  stats: mood_auto=night, median_L=0.2, p05_L=0.118, p99_L=0.742, dark=0.775, dark40=0.959, high=0.0042, colors=15, hichroma=0.0031, shadow_C=0.0722, dominant=0.984, dominant_hue=262, accent_area=0.0054, accent_C=0.116, accent_L=0.707, accent_dL=0.507, accent_hue_delta=175, lights=1, motion=0.0217, pulse=1.54, mood=night
   (cinematic targets: reference-study.md §2 [M]; craft ones are guesses)
