@@ -23,6 +23,17 @@ Người dùng: tiếng Việt, thẳng, **tiết kiệm token**. Đọc file n�
 - Phê bình v1: `works/*/critique/`. Nghiên cứu: `docs/research/` (chỉ tra cứu khi cần).
 - Nhánh `wip-snapshot` trên GitHub = bản chụp việc dở (có thể bỏ qua).
 
+## Trạng thái từng tác phẩm (đồng bộ với dòng `status:` trong brief.md)
+| Tác phẩm | Trạng thái | Điểm AD | Việc tiếp theo |
+|---|---|---|---|
+| `2026-11-29-rainy-desk` | v1 xong | chưa chấm | AD chấm v1 |
+| `2026-11-29-summer-field` | v1 xong | chưa chấm | AD chấm v1 |
+| `2026-11-30-cloud-sea` | v2 đã sửa | v1 5.5/10 | AD chấm v2 |
+| `2026-11-30-neon-alley` | v1 xong | chưa chấm | AD chấm v1 |
+| `2026-11-30-payday-meme` | v1 still | chưa chấm | chốt mascot, thử loop 6 s |
+| `2026-11-30-snow-lamp` | v1 (v2 dở: `v2-partial.patch`) | v1 6/10 | sửa 3 lỗi nặng trong `critique/v1-AD.md` |
+| `2026-12-01-test-pier-lantern` | cảnh THỬ v1 (3 vòng) | chờ chấm | AD chấm (mục 1 & 7) |
+
 ## Quy tắc vận hành
 - Commit sớm; chỉ lead push (`git push origin main`). Hook nhắc commit → việc dở của người khác thì chụp lên `wip-snapshot`, không commit vào main.
 - Gặp giới hạn 5 giờ: subagent dừng giữa chừng → khi reset, SendMessage để nó làm tiếp (không tạo mới).
