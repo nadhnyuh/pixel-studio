@@ -99,6 +99,8 @@ class Scene:
         m = m & (z < self.z) & (z > 0.3)
         if callable(col):
             idx = col(m)
+            if np.ndim(idx):
+                m = m & (idx != TRANSPARENT)
             self.c.data[m] = idx[m] if np.ndim(idx) else idx
         else:
             self.c.data[m] = self.c._c(col)
@@ -182,10 +184,10 @@ M_WALL, M_GROUND, M_SKY, M_SHUT, M_WIN, M_NEON, M_LAMP, M_FIG, M_SCOOT, M_WIRE, 
 # ---------------------------------------------------------------------------
 RIGHT = [(0.6, 4.2, 2.00, 13.0, 0), (4.2, 8.0, 1.85, 11.0, 1),
          (8.0, 11.0, 2.00, 9.6, 0), (11.0, Z_MOUTH, 1.90, 8.4, 1)]
-LEFT = [(0.6, 3.6, -2.00, 14.0, 1), (3.6, 7.2, -1.80, 10.4, 0),
+LEFT = [(0.6, 3.6, -2.00, 14.0, 0), (3.6, 7.2, -1.80, 10.4, 1),
         (7.2, 10.5, -2.00, 12.0, 1), (10.5, Z_MOUTH, -1.90, 9.0, 0)]
 SIGN = dict(z=5.0, X0=1.15, X1=1.80, h0=2.65, h1=4.55)
-LAMP = (-1.2, 5.6, 15.6)               # cross-street lamp head (X, h, z)
+LAMP = (-1.2, 6.3, 15.6)               # cross-street lamp head (X, h, z)
 
 
 def wall_col(sc, plaster):
@@ -194,7 +196,7 @@ def wall_col(sc, plaster):
 
     def f(m):
         h, z = sc.v, sc.u
-        k = np.where(h < 3.1, 3, np.where(h < 6.3, 2, 1))
+        k = np.where(h < 3.1, 4, np.where(h < 6.3, 3, 2))
         if not plaster:
             k = k + 0
         band = (np.abs(h - 3.15) < 0.12) | (np.abs(h - 6.35) < 0.10)   # floor slabs
@@ -219,8 +221,11 @@ def build(scale=1.0, detail=True):
     for i, (x0, x1) in enumerate([(-6, -4.2), (-3.4, -2.2), (-1.0, 0.4), (1.2, 2.6),
                                   (3.4, 4.8)]):
         for hh in (3.6, 6.8):
-            sc.zplane(Z_FAR - 0.01, x0, x1, hh, hh + 1.5, "a7" if (i + int(hh)) % 3 else "a8",
-                      M_WIN)
+            col = "a7" if (i + int(hh)) % 3 else "a8"
+            if hh > 5 and i in (1, 2, 3):
+                col = "c2"                     # lit flats across the street
+            sc.zplane(Z_FAR - 0.01, x0, x1, hh, hh + (2.0 if col == 'c2' else 1.5), col, M_WIN)
+            sc.zplane(Z_FAR - 0.015, x0, x1, hh + 0.7, hh + 0.8, "a5", M_WIN)   # mullion
     sc.zplane(Z_FAR - 0.02, -14, 14, 2.6, 2.9, "a4", M_FAR)           # awning line
     # cross-street ground
     sc.hplane(0, -14, 14, Z_MOUTH - 0.2, Z_FAR, "a5", M_GROUND)
@@ -244,8 +249,9 @@ def build(scale=1.0, detail=True):
 def shutter(sc, X, z0, z1, h1=2.8):
     """Rolling steel shutter: horizontal ridges every 0.12 m (world-space)."""
     def f(m):
-        r = (sc.v % 0.12) < 0.035
-        return np.where(r, lv(AMB, 2), lv(AMB, 3))
+        r = ((sc.v % 0.12) < 0.035) & (sc.u < 7.5)
+        near = sc.u < 4.0                       # foreground shutters stay a frame
+        return np.where(r, lv(AMB, 3 - near), lv(AMB, 4 - near))
     sc.xplane(X - np.sign(X) * 0.02, z0, z1, 0.05, h1, f, M_SHUT)
     sc.xplane(X - np.sign(X) * 0.05, z0 - 0.05, z1 + 0.05, h1, h1 + 0.28, "a2", M_SHUT)  # box
 
@@ -408,14 +414,12 @@ SCOOTER = [  # parked, seen from behind-left, 18x22
 
 def details(sc):
     rng = np.random.default_rng(11)
-    # ground: wet concrete with a central drain line and patches
+    # ground: wet concrete slabs (joints every 1.1 m), a drain line
     def ground(m):
         X, z = sc.u, sc.v
-        k = np.full(X.shape, 2)
-        patch = (np.sin(X * 3.1 + z * 0.9) * np.sin(z * 1.7) > 0.45)
-        k = np.where(patch, 1, k)
-        drain = np.abs(X - 0.15) < 0.05
-        k = np.where(drain, 1, k)
+        k = np.where(z > 5, 3, 2)
+        joint = ((z % 1.1) < 0.05) | (np.abs(X - 0.15) < 0.05)
+        k = np.where(joint, 1, k)
         return lv(AMB, k)
     sc.z[sc.mat == M_GROUND] = np.inf
     sc.hplane(0, -2.1, 2.1, 0.3, Z_MOUTH, ground, M_GROUND)
@@ -456,13 +460,20 @@ def details(sc):
     balcony(sc, -2.0, 7.4, 10.2, 6.5, 0.55)
     shutter(sc, -1.9, 10.8, 13.5)
     window(sc, -1.9, 11.0, 13.0, 3.9, 5.1, lit="a7")
-    # potted plants along the left curb
-    for zz in (2.2, 2.7, 3.15, 8.0, 8.5):
-        sc.zplane(zz, -1.95, -1.6, 0.12, 0.42, "a2", M_PLANT)
+    # potted plants along the left curb (pots + leaf clusters, world noise)
+    for zz in (2.0, 2.45, 2.95, 8.0, 8.4):
+        sc.zplane(zz, -1.95, -1.68, 0.12, 0.40, "a2", M_PLANT)
+        sc.zplane(zz - 0.005, -1.95, -1.68, 0.36, 0.40, "a3", M_PLANT)
+
         def leaf(m, zz=zz):
-            return np.where(((sc.u * 13 + sc.v * 7).astype(int) % 3 == 0), lv(["g1", "g2"], 1),
-                            lv(["g1", "g2"], 0))
-        sc.zplane(zz - 0.01, -2.0, -1.5, 0.42, 0.85 + 0.15 * math.sin(zz * 5), leaf, M_PLANT)
+            u, v = sc.u, sc.v
+            cx, cy = -1.82, 0.62 + 0.08 * math.sin(zz * 5)
+            r = np.hypot((u - cx) / 0.24, (v - cy) / 0.26)
+            hsh = np.sin(np.floor(u * 34) * 12.99 + np.floor(v * 34) * 78.23 + zz) * 43758.5
+            q = hsh - np.floor(hsh)
+            k = np.where((q > 0.8) & (v > cy), 2, np.where((q > 0.35) & (r < 0.75), 1, 0))
+            return np.where(r < 1.0 - 0.3 * (q < 0.25), lv(["a0", "g1", "g2"], k), 255)
+        sc.zplane(zz - 0.01, -2.1, -1.5, 0.38, 0.95, leaf, M_PLANT)
     # utility pole + wires
     pole(sc, -1.55, 4.0, 7.4)
     wires(sc, rng)
@@ -470,21 +481,51 @@ def details(sc):
     lx, lh, lz = LAMP
     sc.zplane(lz, lx - 0.06, lx + 0.06, 0, lh, "a3", M_LAMP)
     sc.zplane(lz - 0.01, lx - 0.06, lx + 0.7, lh, lh + 0.1, "a3", M_LAMP)
-    sc.zplane(lz - 0.02, lx + 0.35, lx + 0.85, lh - 0.12, lh, "c3", M_LAMP)
+    sc.zplane(lz - 0.02, lx + 0.30, lx + 0.95, lh - 0.22, lh, "c2", M_LAMP)
+    sc.zplane(lz - 0.03, lx + 0.38, lx + 0.85, lh - 0.16, lh - 0.04, "c3", M_LAMP)
     # sign: dark box + neon
     s = SIGN
     sc.zplane(s["z"], s["X0"], s["X1"], s["h0"], s["h1"], "a0", M_NEON)
     sc.zplane(s["z"] + 0.01, s["X1"], 1.85, 3.5, 3.62, "a1", M_NEON)   # bracket
     sc.zplane(s["z"] + 0.01, s["X1"], 1.85, 4.3, 4.4, "a1", M_NEON)
     sc.drip_src = drip_src
-    # scooter under the sign, figure mid-alley
-    zx = 4.3
-    x0, y0 = P(1.0, 1.15, zx)
-    sc.sprite(SCOOTER, int(x0), int(y0), zx, {"k": "a0", "s": "a1", "r": "a1", "t": "a2"},
-              M_SCOOT)
+    # scooter under the sign (world primitives -> lit by the neon), figure
+    scooter(sc, 0.12, 4.2)
     zf = 10.6
     x0, y0 = P(-0.55, 2.05, zf)
     sc.sprite(FIGURE, int(x0), int(y0), zf, {"a": "a1", "b": "a0", "|": "a1"}, M_FIG)
+
+
+def scooter(sc, X0, z):
+    """Scooter parked nose-to-wall (common in a hem): its side profile faces
+    the camera on the plane z. u = metres from the rear, v = height."""
+    def side(m):
+        u, v = sc.u - X0, sc.v
+        wr, wf = np.hypot(u - 0.28, v - 0.24), np.hypot(u - 1.52, v - 0.24)
+        wheel = (wr < 0.24) | (wf < 0.24)
+        hub = (wr < 0.08) | (wf < 0.08)
+        top = 0.84 - 0.42 * ((u - 0.52) / 0.5) ** 2
+        bot = 0.30 + 0.22 * np.clip((0.3 - u) / 0.3, 0, 1)
+        body = (u > 0.02) & (u < 1.02) & (v > bot) & (v < top)
+        board = (u > 0.55) & (u < 1.30) & (v > 0.22) & (v < 0.38)
+        sh = 1.22 + (v - 0.3) * 0.25
+        shield = (u > sh) & (u < sh + 0.2) & (v > 0.24) & (v < 1.0)
+        fork = (u > 1.42) & (u < 1.50) & (v > 0.2) & (v < 0.9) & (np.abs(u - (1.43 + (0.9 - v) * 0.12)) < 0.05)
+        seat = (u > 0.08) & (u < 0.92) & (v >= top - 0.01) & (v < top + 0.09)
+        stem = (u > sh + 0.05) & (u < sh + 0.16) & (v >= 1.0) & (v < 1.16)
+        k = np.full(u.shape, TRANSPARENT, np.int64)
+        k[body | board | shield | stem | fork] = BASE.index("a1")
+        k[body & (v > top - 0.06)] = BASE.index("a2")
+        k[(u > 0.02) & (u < 0.12) & (v > 0.5) & (v < 0.62)] = BASE.index("a3")   # tail lamp (off)
+        k[seat] = BASE.index("a0")
+        k[wheel] = BASE.index("a0")
+        k[hub] = BASE.index("a2")
+        return k
+    sc.zplane(z, X0, X0 + 1.9, 0, 1.25, side, M_SCOOT)
+    hx = X0 + 1.22 + 0.7 * 0.25 + 0.1
+    sc.seg((hx, 1.14, z - 0.32), (hx, 1.14, z + 0.02), "a0", M_SCOOT)          # handlebar
+    sc.seg((hx - 0.02, 1.14, z - 0.05), (hx - 0.08, 1.30, z - 0.05), "a0", M_SCOOT)
+    sc.seg((hx - 0.12, 1.31, z - 0.05), (hx - 0.05, 1.31, z - 0.05), "a2", M_SCOOT)
 
 
 def neon_layer(sc):
@@ -497,26 +538,32 @@ def neon_layer(sc):
     border = np.zeros((H, W), bool)
     border[y0:y1, x0] = border[y0:y1, x1 - 1] = True
     border[y0, x0:x1] = border[y1 - 1, x0:x1] = True
+    inner = np.zeros((H, W), bool)             # 2-px tube: hot inner line
+    inner[y0 + 1:y1 - 1, x0 + 1] = inner[y0 + 1:y1 - 1, x1 - 2] = True
+    inner[y0 + 1, x0 + 1:x1 - 1] = inner[y1 - 2, x0 + 1:x1 - 1] = True
     letters = np.zeros((H, W), bool)
     last = np.zeros((H, W), bool)
     bw = x1 - x0
     gx = x0 + (bw - 5) // 2
-    gy = y0 + 4
+    gy = y0 + max(4, ((y1 - y0) - 33) // 2)
     for li, ch in enumerate("PHO"):
         for j, row in enumerate(GLYPH[ch]):
             for i, v in enumerate(row):
                 if v == "#":
                     (last if li == 2 else letters)[gy + j, gx + i] = True
         gy += 9
-    # small bowl icon under the word
-    by = gy + 1
-    for i in range(-2, 3):
-        letters[by + 2, gx + 2 + i] = True
+    # small bowl icon under the word: rim, body, foot + chopsticks (no "face")
+    by = gy + 2
+    for i in range(-1, 6):
+        letters[by, gx + i] = True
     letters[by + 1, gx] = letters[by + 1, gx + 4] = True
-    letters[by, gx - 1] = letters[by, gx + 5] = True
-    for i in range(3):
-        letters[by - 2 - (i % 2), gx + 1 + i] = True               # steam
+    for i in range(1, 4):
+        letters[by + 2, gx + i] = True
+    for j in range(1, 4):
+        letters[by - j, gx + 2 + j] = True
     c.data[border] = c._c("n1")
+    c.data[inner] = c._c("n2")
+    border |= inner
     c.data[letters] = c._c("n2")
     c.data[last] = c._c("n2")
     # hot cores: centre of the letters
@@ -584,59 +631,301 @@ def light(sc):
     keep = ["n1", "n2", "n3", "c3"]
     # 1) ambient: walls darker with height, near pixels darker (vignette-ish)
     up = np.clip((h - 7.0) / 6.0, 0, 1) * (~sky)
-    apply_field(sc.c, up, dark_map(2), soft=0.3, mask=~sky, protect=keep)
+    apply_field(sc.c, up, dark_map(2), soft=0.12, mask=~sky, protect=keep)
     # 2) depth fog toward the cross street
     d = np.clip((z - 3.0) / (Z_FAR - 3.0), 0, 1)
     fogf = (1 - np.exp(-2.2 * d)) / (1 - math.exp(-2.2))
     fogf = np.where(sky, 0.55, fogf * 0.95)
-    apply_field(sc.c, fogf, fog_map(4), soft=0.3, protect=keep)
+    apply_field(sc.c, fogf, fog_map(4), soft=0.12, protect=keep)
+    # 2b) frame edges darker: the near walls/ground frame the focal area
+    near = np.clip((4.0 - z) / 3.0, 0, 1) * 0.5 + np.clip((h - 9.0) / 5.0, 0, 0.5)
+    apply_field(sc.c, np.clip(near, 0, 1), dark_map(2), soft=0.12, mask=~sky, protect=keep)
     # 3) cool lamp light at the mouth (ground sheen, wall ends, facade)
     lx, lh, lz = LAMP
-    cool = point_field(sc, (lx + 0.6, lh - 0.1, lz - 0.02), 14.0, 0.5, 1.0)
-    apply_field(sc.c, np.clip(cool, 0, 1), cool_map(3), soft=0.6, protect=keep)
+    cool = point_field(sc, (lx + 0.6, lh - 0.1, lz - 0.02), 7.0, 0.5, 1.0)
+    apply_field(sc.c, np.clip(cool, 0, 1), cool_map(3), soft=0.3, protect=keep)
     # 4) warm neon (line light along the sign)
     s = SIGN
     pts = [((s["X0"] + s["X1"]) / 2, hh, s["z"] - 0.1) for hh in np.linspace(s["h0"] + .2,
                                                                          s["h1"] - .2, 5)]
-    warm = point_field(sc, pts, 2.2, 0.3, 0.55)
+    warm = point_field(sc, pts, 1.3, 0.3, 1.0)
     warm = np.where(sc.mat == M_NEON, 0, warm)
     sc.warm = warm
-    apply_field(sc.c, np.clip(warm, 0, 1), lit_map(4), soft=0.55, protect=keep)
+    apply_field(sc.c, np.clip(warm, 0, 1), lit_map(4), soft=0.35, protect=keep)
     # 5) lamp halo in the air (fog glow around the lamp head)
     hx, hy = P(lx + 0.6, lh - 0.06, lz)
     yy, xx = sc.yc, sc.xc
     r = np.hypot(xx - hx, (yy - hy) * 1.15)
-    halo = np.clip(1 - r / (26 * S), 0, 1) ** 1.6
-    apply_field(sc.c, halo, cool_map(3), soft=0.8, mask=sc.z > 13.5, protect=keep)
+    halo = np.clip(1 - r / (10 * S), 0, 1) ** 1.5
+    apply_field(sc.c, halo, cool_map(3), soft=0.4, mask=sc.z > 13.5, protect=keep)
+    from studio.fx import cone
+    cone(sc.c, (hx, hy + 1), 92, 52, 62 * S, cool_map(2), falloff="smooth", soft=0.35,
+         edge=0.5, strength=0.9, mask=sc.z > 13.5, protect=keep)
+    post_light(sc)
+
+
+def post_light(sc):
+    """Silhouettes painted after the light pass (z-tested, slightly nearer
+    than their first pass): the lamp post stays dark against its own glow and
+    the far windows keep their frames."""
+    lx, lh, lz = LAMP
+    d = 0.06
+    sc.zplane(lz - d, lx - 0.07, lx + 0.07, 0, lh + 0.05, "a4", M_LAMP)
+    sc.zplane(lz - d, lx - 0.07, lx + 0.85, lh, lh + 0.1, "a4", M_LAMP)
+    sc.zplane(lz - d, lx - 0.13, lx + 0.13, 0, 0.6, "a4", M_LAMP)
+    sc.zplane(lz - d - 0.01, lx + 0.32, lx + 0.92, lh - 0.18, lh, "c2", M_LAMP)
+    sc.zplane(lz - d - 0.02, lx + 0.40, lx + 0.84, lh - 0.14, lh - 0.07, "c3", M_LAMP)
+    for x0, x1 in [(-6, -4.2), (-3.4, -2.2), (-1.0, 0.4), (1.2, 2.6), (3.4, 4.8)]:
+        for hh in (6.8,):
+            zz = Z_FAR - 0.1
+            for (a0, a1, b0, b1) in ((x0 - .1, x0, hh, hh + 2.0), (x1, x1 + .1, hh, hh + 2.0),
+                                     (x0 - .1, x1 + .1, hh - .12, hh), ((x0 + x1) / 2 - .04,
+                                     (x0 + x1) / 2 + .04, hh, hh + 2.0)):
+                sc.zplane(zz, a0, a1, b0, b1, "a6" if hh > 5 else "a5", M_WIN)
+
+
+PUDDLES = [(-0.7, 3.1, 0.38, 0.6), (0.95, 2.5, 0.3, 0.6), (0.3, 6.2, 0.55, 1.3),
+           (-0.95, 8.6, 0.45, 1.1), (1.15, 4.7, 0.3, 0.7), (-0.2, 11.2, 0.6, 1.4)]
+
+
+def puddle_mask(sc):
+    X, h, z = sc.world()
+    m = np.zeros((H, W), bool)
+    for px_, pz, rx, rz in PUDDLES:
+        a = np.arctan2((z - pz) / rz, (X - px_) / rx)
+        rr = 1 + 0.18 * np.sin(3 * a + pz) + 0.1 * np.sin(5 * a + px_ * 3)
+        m |= ((X - px_) / rx) ** 2 + ((z - pz) / rz) ** 2 < rr * rr
+    return m & (sc.mat == M_GROUND) & (np.abs(h) < 0.05)
+
+
+def ids(*names):
+    return [BASE.index(n) for n in names]
 
 
 def reflections(sc, neon):
-    """Wet ground: lights stretch into long vertical streaks; mouth sheen."""
-    ground = (sc.mat == M_GROUND)
+    """Wet ground: puddles mirror the far alley (about the horizon), the lamp
+    makes a long dashed streak down the centre, the neon its own streaks."""
+    ground = sc.mat == M_GROUND
+    pud = puddle_mask(sc)
+    sc.pud = pud
     src = sc.c.copy()
-    # neon: mirror about the sign's ground line, stretched, dashed
-    x0, y0, x1, y1 = neon["box"]
-    gy = int(P(1.5, 0, SIGN["z"])[1])
-    to_r1 = toward_lut(BASE, "r1", 1.0, 0.0, candidates=["r1", "w3", "w2", "w4"],
-                       monotone=False)
-    darker = RampMap([to_r1, toward_lut(BASE, "w2", 1.0, 0, candidates=["w2", "w1"])], "refl")
-    lights_only = Canvas(W, H, BASE)
-    m = sc.mat == M_NEON
-    lights_only.data[m & (src.data != BASE.index("a0"))] = src.data[m & (src.data !=
-                                                                        BASE.index("a0"))]
-    reflection(sc.c, (x0 - 1, gy, x1 - x0 + 2, H - gy), gy, ripple=(1, 7), darken_map=darker,
-               mask=ground, source=lights_only, bright_only=0.5, stretch=1.0, dashes=(3, 1),
-               fade=0.6, strength=1.0)
-    # lamp + mouth glow: long streak down the alley centre
+    # 1) puddles: far content only (near things would mirror at the wrong y)
+    far = Canvas(W, H, BASE)
+    fm = (sc.z > 12.0) & ~np.isin(sc.mat, [M_NEON, M_SKY])
+    far.data[fm] = src.data[fm]
+    one_dn = toward_lut(BASE, "a2", 0.45, -0.10, candidates=AMB + PLA, monotone=True)
+    reflection(sc.c, (0, int(VY), W, H - int(VY)), int(VY), ripple=(1, 6), darken_map=one_dn,
+               mask=pud, source=far, strength=1.0)
+    # 2) lamp / mouth glow streak down the middle of the alley
     gy2 = int(P(0, 0, Z_MOUTH)[1]) + 1
     lamp_only = Canvas(W, H, BASE)
-    bright = np.isin(src.data, [BASE.index(c) for c in ("c3", "c2", "c1", "a8", "a7")]) & \
-        (sc.z > 12)
+    bright = np.isin(src.data, ids("c3", "c2", "c1", "a8")) & (sc.z > 12)
     lamp_only.data[bright] = src.data[bright]
     to_cool = toward_lut(BASE, "a6", 0.5, -0.06, candidates=AMB + ["c1"], monotone=True)
     reflection(sc.c, (0, gy2, W, H - gy2), gy2, ripple=(1, 9), darken_map=to_cool,
-               mask=ground, source=lamp_only, bright_only=0.4, stretch=3.0, dashes=(2, 1),
-               fade=0.85, strength=0.8)
+               mask=ground & ~pud, source=lamp_only, bright_only=0.45, stretch=3.0,
+               dashes=(2, 1), fade=0.85, strength=0.75)
+    reflection(sc.c, (0, gy2, W, H - gy2), gy2, ripple=(1, 9), darken_map=to_cool,
+               mask=pud, source=lamp_only, bright_only=0.45, stretch=2.0, fade=0.5)
+    # 3) neon streaks
+    neon_streaks(sc, neon)
+
+
+def neon_streaks(sc, neon):
+    """Long vertical dashed streaks below the sign (wet asphalt, cinematic §4):
+    the two border tubes give long bright streaks, letter columns short faint
+    ones; dashes are runs (2-5 on, 1-3 off) that lengthen away from the sign,
+    and the true mirror image of the sign is a denser core."""
+    rng = np.random.default_rng(5)
+    x0, y0, x1, y1 = neon["box"]
+    gy = int(P(1.5, 0, SIGN["z"])[1])
+    tubes = neon["border"] | neon["letters"] | neon["last"]
+    ground = sc.mat == M_GROUND
+    ladder = ids("w2", "r1", "w3", "w4")
+    mir0 = int(VY + (EYE + SIGN["h0"]) * F / SIGN["z"])      # true mirror of the sign
+    mir1 = int(VY + (EYE + SIGN["h1"]) * F / SIGN["z"])
+    cols = tubes[:, x0:x1].sum(0)
+    nx = x1 - x0
+    # ripple rows shared by all columns: short horizontal glints
+    rip = rng.random(H) < 0.5
+    for i, x in enumerate(range(x0, x1)):
+        if cols[i] == 0:
+            continue
+        edge = i in (0, 1, nx - 2, nx - 1)
+        if edge:                                   # long dashed streaks
+            length = int(128 * S)
+            k = 2 + int(rng.integers(0, 3))
+            while k < length:
+                u = k / length
+                run = int(rng.integers(2, 6))
+                y = gy + k
+                core = mir0 <= y <= mir1
+                v = (1 - u) ** 0.7 + (0.25 if core else 0)
+                lvl = 3 if v > 0.8 else 2 if v > 0.5 else 1 if v > 0.25 else 0
+                xo = x + (int(rng.choice([-1, 0, 0, 1])) if u > 0.15 else 0)
+                out = -1 if i < 2 else 1                # widen outward near the sign
+                for yy in range(y, min(y + run, H)):
+                    if 0 <= xo < W and ground[yy, xo]:
+                        sc.c.data[yy, xo] = ladder[min(3, lvl + (1 if sc.pud[yy, xo] else 0))]
+                    if u < 0.3 and lvl > 0 and 0 <= xo + out < W and ground[yy, xo + out]:
+                        sc.c.data[yy, xo + out] = ladder[lvl - 1]
+                k += run + int(rng.integers(1, 3)) + int(u * 5 * rng.random())
+        else:                                      # inner: ripple glints only
+            wgt = cols[i] / cols.max()
+            length = int((40 + 50 * wgt) * S)
+            for k in range(3, length):
+                y = gy + k
+                if y >= H or not rip[y] or not ground[y, x]:
+                    continue
+                u = k / length
+                core = mir0 <= y <= mir1
+                if rng.random() < 0.25 + 0.5 * u - (0.2 if core else 0):
+                    continue
+                v = (1 - u) * (0.4 + 0.4 * wgt) + (0.2 if core else 0)
+                sc.c.data[y, x] = ladder[2 if v > 0.6 else 1 if v > 0.3 else 0]
+
+
+def rims(sc):
+    """Rim light: warm on the scooter's top edges (neon above), cool on the
+    umbrella (lamp behind the figure)."""
+    from studio.fx import rim_light
+    m = sc.mat == M_SCOOT
+    warm_rim = toward_lut(BASE, "w4", 0.6, 0.10, candidates=WARM, monotone=True)
+    rim_light(sc.c, m, "top", warm_rim)
+    rim_light(sc.c, m & (sc.yc < P(0, 0.9, 4.2)[1]), "right", toward_lut(
+        BASE, "w3", 0.5, 0.06, candidates=WARM, monotone=True))
+    f = sc.mat == M_FIG
+    rim_light(sc.c, f, "top", "a5")
+    rim_light(sc.c, f & (sc.yc < P(0, 1.85, 10.6)[1]), "left", "a4")
+
+
+# ---------------------------------------------------------------------------
+# colour cycling: rain (2 layers), splashes, AC drip, TV flicker, sign letter
+# ---------------------------------------------------------------------------
+NO_RAIN = ("n1", "n2", "n3", "c3")
+NEAR_N, FAR_N = 8, 6
+
+
+def lighter(i, d):
+    """Base colour about d lighter than i, hue kept (no neon / lamp core)."""
+    L = BASE.lab[:, 0]
+    cand = np.array([j for j in range(len(BASE)) if BASE.names[j] not in NO_RAIN + ("r1",)
+                     and L[j] > L[i] + 0.025])
+    if cand.size == 0:
+        return i
+    t = BASE.lab[i] + np.array([d, 0, 0])
+    return int(cand[np.argmin(((BASE.lab[cand] - t) ** 2).sum(-1))])
+
+
+def rain_paths(rng, n, lmin, lmax, slope, ymin=-30):
+    out = []
+    for _ in range(n):
+        x = rng.uniform(-40, W)
+        y = rng.uniform(ymin, H)
+        ln = rng.uniform(lmin, lmax)
+        out.append((line_points(int(x), int(y), int(x + slope * ln), int(y + ln)),
+                    int(rng.integers(0, 64))))
+    return out
+
+
+def animate(sc, neon):
+    rng = np.random.default_rng(23)
+    data = sc.c.data
+    noz = np.isin(data, ids(*NO_RAIN)) | (sc.mat == M_NEON)
+    near = rain_paths(rng, int(54 * S * S + 1), 22 * S, 64 * S, 0.16)
+    far = [(pts, o) for pts, o in rain_paths(rng, 130, 8 * S, 26 * S, 0.12)]
+    # splashes in puddles: (x, y, phase)
+    pys, pxs = np.nonzero(sc.pud)
+    pick = rng.choice(len(pys), size=min(18, len(pys)), replace=False) if len(pys) else []
+    splashes = [(int(pxs[i]), int(pys[i]), int(rng.integers(0, 8))) for i in pick]
+    drip = sc.drip_src
+    dx, dy0 = P(*drip[:2], drip[2])
+    dy1 = P(drip[0], 0, drip[2])[1]
+    drip_pts = [(int(dx), y) for y in range(int(dy0) + 1, int(dy1))]
+    # which background colours need ranges
+    from collections import Counter
+    cn, cf = Counter(), Counter()
+    for pts, _ in near:
+        for x, y in pts:
+            if 0 <= x < W and 0 <= y < H and not noz[y, x]:
+                cn[int(data[y, x])] += 1
+    for x, y, _ in splashes:
+        for ddx in (-2, -1, 0, 1, 2):
+            if 0 <= x + ddx < W:
+                cn[int(data[y, x + ddx])] += 1
+    for pts, _ in far:
+        for x, y in pts:
+            if 0 <= x < W and 0 <= y < H and not noz[y, x] and sc.z[y, x] > 6:
+                cf[int(data[y, x])] += 1
+    for x, y in drip_pts:
+        if 0 <= y < H:
+            cf[int(data[y, x])] += 1
+    budget = 255 - len(BASE) - 12
+    near_cols = [c for c, _ in cn.most_common(17)]
+    far_cols = [c for c, _ in cf.most_common((budget - NEAR_N * len(near_cols)) // FAR_N)]
+    ranges = {}
+    for c in near_cols:
+        a, b = lighter(c, 0.07), lighter(c, 0.14)
+        ranges[f"n{c}"] = [BASE.colors[c]] * 5 + [BASE.colors[k] for k in (a, b, a)]
+    for c in far_cols:
+        ranges[f"f{c}"] = [BASE.colors[c]] * 5 + [BASE.colors[lighter(c, 0.05)]]
+    # sign: the last letter drops out twice per loop
+    ranges["sigA"] = [BASE.colors[BASE.index("n2")], BASE.colors[BASE.index("w1")]]
+    ranges["sigB"] = [BASE.colors[BASE.index("n3")], BASE.colors[BASE.index("w1")]]
+    # tv window flicker
+    tvm = (sc.mat == M_WIN) & (sc.xc > VX) & (sc.z > 8.5) & (sc.z < 10.4)
+    tv_cols = sorted(set(int(v) for v in data[tvm]))[:2]
+    for c in tv_cols:
+        ranges[f"tv{c}"] = [BASE.colors[k] for k in (c, lighter(c, 0.06), c, lighter(c, -0.0)
+                                                    if False else c)]
+        ranges[f"tv{c}"][2] = BASE.colors[BASE.shade(c, -0.07)]
+    pal, slots = add_cycle_slots(BASE, ranges)
+    c = Canvas(W, H, pal)
+    c.data = data.copy()
+    rng_nearpath = {k: v for k, v in slots.items()}
+
+    def put(x, y, key, phase, n):
+        if key in slots and 0 <= x < W and 0 <= y < H:
+            lo, _ = slots[key]
+            c.data[y, x] = lo + phase % n
+    # far first, near over it
+    for pts, off in far:
+        for s_, (x, y) in enumerate(pts):
+            if 0 <= x < W and 0 <= y < H and not noz[y, x] and sc.z[y, x] > 6:
+                put(x, y, f"f{int(data[y, x])}", s_ + off, FAR_N)
+    for x, y in drip_pts:
+        if 0 <= y < H:
+            put(x, y, f"f{int(data[y, x])}", y * 2, FAR_N)
+    for pts, off in near:
+        for s_, (x, y) in enumerate(pts):
+            if 0 <= x < W and 0 <= y < H and not noz[y, x]:
+                put(x, y, f"n{int(data[y, x])}", s_ // 2 + off, NEAR_N)
+    for x, y, ph in splashes:
+        for ddx, dp in ((0, 0), (-1, 1), (1, 1), (-2, 2), (2, 2)):
+            put(x + ddx, y, f"n{int(data[y, min(max(x + ddx, 0), W - 1)])}", ph + dp, NEAR_N)
+    # sign letter + tv
+    last = neon["last"]
+    for key, nm in (("sigA", "n2"), ("sigB", "n3")):
+        m = last & (data == BASE.index(nm))
+        c.data[m] = slots[key][0]
+    for cc in tv_cols:
+        c.data[tvm & (data == cc)] = slots[f"tv{cc}"][0]
+    specs = []
+    for key, (lo, hi) in slots.items():
+        if key.startswith("n") and key[1:].isdigit():
+            specs.append(CycleSpec.slots((lo, hi), NEAR_N, name=key))
+        elif key.startswith("f"):
+            specs.append(CycleSpec.slots((lo, hi), FAR_N, name=key))
+    pat = [0] * 96
+    for f in (37, 38, 70, 71, 73):
+        pat[f] = 1
+    specs.append(CycleSpec.slots(slots["sigA"], 96, pattern=tuple(pat), name="sigA"))
+    specs.append(CycleSpec.slots(slots["sigB"], 96, pattern=tuple(pat), name="sigB"))
+    tvpat = (0, 0, 0, 1, 0, 0, 2, 2, 0, 0, 0, 0, 3, 0, 1, 1)
+    for cc in tv_cols:
+        specs.append(CycleSpec.slots(slots[f"tv{cc}"], 48, pattern=tvpat, name=f"tv{cc}"))
+    check_loop(specs, N_FRAMES)
+    return c, specs
 
 
 def thumb_stage():
@@ -649,9 +938,14 @@ def thumb_stage():
 def full_scene():
     sc = build(1.0, detail=True)
     light(sc)
+    rims(sc)
     neon = neon_layer(sc)
     reflections(sc, neon)
     return sc, neon
+
+
+def frames_of(c, specs):
+    return [apply_cycles(c, specs, f) for f in range(N_FRAMES)]
 
 
 def main(stage="full"):
@@ -666,8 +960,21 @@ def main(stage="full"):
         save_png(sc.c, WIP / "02_blockin.png", scale=2)
         return
     sc, neon = full_scene()
-    save_png(sc.c, WIP / "03_detail.png", scale=2)
-    save_png(sc.c, OUT / "master_static.png", scale=1)
+    c, specs = animate(sc, neon)
+    frames = frames_of(c, specs)
+    OUT.mkdir(exist_ok=True)
+    save_png(frames[0], OUT / "frame0_x2.png", scale=2)
+    if stage == "detail":
+        save_png(frames[0], WIP / "03_detail.png", scale=2)
+        return frames
+    FINAL.mkdir(exist_ok=True)
+    save_png(frames[0], FINAL / "master.png")
+    f169 = [crop_master(f, "16x9") for f in frames]
+    f916 = [crop_master(f, "9x16") for f in frames]
+    save_png(f169[0], FINAL / "16x9.png")
+    save_png(f916[0], FINAL / "9x16.png")
+    save_mp4(f169, FINAL / "loop_16x9.mp4", scale=6)
+    return frames
 
 
 if __name__ == "__main__":
