@@ -173,3 +173,7 @@ Sources:
 - https://boingboing.net/2020/10/20/waneellas-fantasy-tokyo-street-scenes.html (profile only)
 - https://dribbble.com/stories/2016/05/03/timeout-with-octavi-navarro (profile only)
 - https://medium.com/retronator-magazine/the-mysterious-world-of-waneella-281d5b52a68 (403, not read)
+
+## Quyết định của trưởng nhóm (2026-11-30)
+- Cảnh `cinematic` (16:9, 320×180): **32–64 màu nền + ô colour-cycling** được phép; luật "≤16 màu/cảnh" trong `pixel-art-craft.md` chỉ áp cho sprite, icon và cảnh `scene` thường.
+- Mọi phép pha màu (glow/grade/fog) phải `nearest` trên bảng màu gốc **trừ các ô cycling**.
