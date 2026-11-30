@@ -400,3 +400,77 @@ def test_depth_layers_for_one_point_perspective_neon_alley():
     assert rep.status("depth") == "pass", rep["depth"].line()
     with pytest.raises(ValueError):
         review(c, "cinematic", layers=(layers[0], layers[1]))
+
+
+# ------------------------- dither-tolerant target_rings / straight_band (v3 eval §3)
+def _load_master(work, crop=False):
+    """Real master PNG -> Canvas over an ad-hoc palette of its own colours."""
+    from pathlib import Path
+    from PIL import Image
+    from studio.palette import Palette, rgb_to_hex
+    f = Path(__file__).resolve().parents[1] / "works" / work / "final" / "master.png"
+    a = np.array(Image.open(f).convert("RGB"))
+    a = a[70:250] if crop else a
+    cols, inv = np.unique(a.reshape(-1, 3), axis=0, return_inverse=True)
+    c = Canvas(a.shape[1], a.shape[0], Palette("t", [rgb_to_hex(tuple(x)) for x in cols]))
+    c.data[:] = inv.reshape(a.shape[:2]).astype(np.uint8)
+    return c
+
+
+def _dithered_rings():
+    """Bullseye whose every ring edge is a checker of the two neighbours."""
+    from studio.palette import load_palette
+    p = load_palette("mood-night-blue-snow")
+    names = ["amb_0", "amb_2", "amb_3", "key_1", "key_2", "acc_1", "acc_2"]
+    c = Canvas(320, 180, p, fill="amb_0")
+    yy, xx = np.mgrid[0:180, 0:320]
+    r = np.hypot(xx - 160, yy - 90)
+    chk = (xx + yy) % 2 == 0
+    for i, rad in enumerate((70, 58, 46, 34, 22, 12)):
+        col, nxt = c._c(names[i + 1]), c._c(names[min(i + 2, 6)])
+        c.data[r < rad] = col
+        c.data[(r < rad) & (r >= rad - 3) & chk] = c._c(names[i])   # dithered outer rim
+    return c
+
+
+@pytest.mark.parametrize("work", ["2026-11-30-cloud-sea", "2026-11-30-snow-lamp",
+                                  "2026-11-30-neon-alley", "2026-12-01-test-pier-lantern"])
+def test_real_masters_warn_target_rings(work):
+    c = _load_master(work)
+    assert review(c, "cinematic").status("target_rings") == "warn"
+
+
+def test_pier_lantern_glow_disc_and_grey_band_found():
+    c = _load_master("2026-12-01-test-pier-lantern")
+    rep = review(c, "cinematic")
+    assert rep["target_rings"].value >= 5 and "(205, 118)" in rep["target_rings"].note
+    assert rep.status("straight_band") == "warn"
+    from studio.review import _straight_bands
+    from studio.review import _L_image
+    bands = _straight_bands(c.data, np.zeros(c.data.shape, bool), _L_image(c))
+    assert any(a == "row" and 183 <= s <= 190 for a, s, t in bands)
+
+
+def test_dithered_rings_still_warn_and_clean_images_pass():
+    assert review(_dithered_rings(), "cinematic").status("target_rings") == "warn"
+    assert review(_night(), "cinematic").status("target_rings") == "pass"
+    assert review(_textured(), "cinematic").status("target_rings") == "pass"
+    assert review(_textured(), "cinematic").status("straight_band") == "pass"
+
+
+def test_dithered_sheen_band_warns_and_gradient_does_not():
+    from studio.palette import load_palette
+    p = load_palette("mood-night-blue-snow")
+    c = _textured()
+    yy, xx = np.mgrid[0:180, 0:320]
+    c.data[110:122] = c._c("key_2")                         # 12-row stripe ...
+    chk = (xx + yy) % 2 == 0
+    c.data[(yy >= 110) & (yy < 122) & chk & (xx % 5 == 0)] = c._c("amb_2")   # ... with dither holes
+    assert review(c, "cinematic").status("straight_band") == "warn"
+    g = Canvas(320, 180, p, fill="amb_0")                   # monotone dithered gradient: no stripe
+    for i, n in enumerate(("amb_0", "amb_1", "amb_2", "amb_3")):
+        g.data[i * 45:(i + 1) * 45] = g._c(n)
+        lo = max(0, (i + 1) * 45 - 2)
+        blk = g.data[lo:lo + 4]
+        blk[(xx[:len(blk)] + yy[lo:lo + len(blk)]) % 2 == 0] = g._c(n)
+    assert review(g, "cinematic").status("straight_band") == "pass"

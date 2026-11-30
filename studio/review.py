@@ -94,6 +94,13 @@ FOCAL_CONTRAST = (0.35, 0.25)  #: focal p95 L - ring median L >=
 FOCAL_LIGHT = 0.60             #: share of the top-1% L px inside the focal box (techniques §12)
 MOTION = (0.06, 0.15)          #: mean share of px changing per frame <= (ref: <6% in most scenes)
 MOTION_MIN = 0.02              #: cinematic loops: < 2% of px changing reads as a still (warn)
+RINGS_WINDOW = 0.25            #: dither-tolerant ring pass: radius (fraction of min(h, w)) around the light
+RINGS_STEP = 0.06              #: ... L step that counts as a distinct level (also stripe bins)
+RINGS_SD = 0.08                #: ... a ring is circular when its sector means differ <= this (OKLab L)
+RINGS_LEVELS = 5               #: ... this many distinct circular levels = a bullseye
+BAND_DITHER_FRAC = 0.6         #: dithered stripe: dominant L bin covers this much of each row
+BAND_DITHER_THICK = 28         #: ... and is at most this many rows thick
+BAND_THICK_MIN = 3             #: ... and at least this many
 RINGS_MIN = 3                  #: concentric annuli around the brightest spot = a target
 BAND_FULL = 0.95               #: a row/col this uniform = "pure"; thin pure runs are straight bands
 BAND_THICK = 8                 #: ... a pure run up to this many rows/cols thick
@@ -795,10 +802,25 @@ def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None, layers=N
     _scene_checks(rep, frames, bg, ex, text, layers)
 
 
+def _box(a: np.ndarray, k: int, axis=None) -> np.ndarray:
+    """Mean over a (2k+1) window (both axes, or just ``axis``), edge-padded."""
+    axes = (0, 1) if axis is None else (axis,)
+    out = a.astype(float)
+    for ax in axes:
+        pad = [(0, 0), (0, 0)]
+        pad[ax] = (k, k)
+        p = np.pad(out, pad, mode="edge")
+        n = out.shape[ax]
+        out = sum(np.take(p, range(d, d + n), axis=ax) for d in range(2 * k + 1)) / (2 * k + 1)
+    return out
+
+
 def _target_rings(L, data) -> tuple[int, tuple]:
     """Colours that form closed annuli around the brightest spot (a "bullseye":
     the lamp glow / light ramp painted as the whole scene). Returns
-    (rings, centre)."""
+    (rings, centre). Exact colours (solid rings) count one each; a second,
+    dither-tolerant pass counts distinct circular L levels in a radial
+    profile and replaces the count when it finds >= RINGS_LEVELS."""
     h, w = data.shape
     top = L >= np.percentile(L, 99.5)
     ys, xs = np.nonzero(top)
@@ -816,13 +838,39 @@ def _target_rings(L, data) -> tuple[int, tuple]:
             continue
         if np.unique(sector[m]).size >= 8:
             n += 1
+    # dither-tolerant pass: radial profile around the smoothed-L peak (the lamp,
+    # not its reflection). Count the distinct L levels (RINGS_STEP) found on
+    # 1px rings that are circularly consistent (sector means within RINGS_SD),
+    # leaving out the level of the surroundings. A dither/checker rim only
+    # shifts a ring's mean, so it cannot hide the level any more.
+    Ls = _box(L, 3)
+    cy, cx = (float(v) for v in np.unravel_index(np.argmax(Ls), Ls.shape))
+    r = np.hypot(xx - cx, yy - cy)
+    sector = ((np.arctan2(yy - cy, xx - cx) + np.pi) / (2 * np.pi) * 12).astype(int) % 12
+    means, ok = [], []
+    for ri in range(3, max(4, int(RINGS_WINDOW * min(h, w)))):
+        m = (r >= ri) & (r < ri + 1)
+        sm = [L[m & (sector == a)].mean() for a in range(12) if (m & (sector == a)).any()]
+        means.append(np.mean(sm) if len(sm) >= 10 else np.nan)
+        ok.append(len(sm) >= 10 and np.std(sm) <= RINGS_SD)
+    if means and any(ok):
+        means = np.array(means)
+        bg = np.nanmedian(means[len(means) // 2:])
+        lev = {int(np.floor(v / RINGS_STEP)) for v, o in zip(means, ok) if o and abs(v - bg) >= RINGS_STEP}
+        if len(lev) >= RINGS_LEVELS and len(lev) > n:
+            return len(lev), (round(cx), round(cy))
     return n, (round(cx), round(cy))
 
 
-def _straight_bands(data, ex) -> list:
+def _straight_bands(data, ex, L=None) -> list:
     """Thin runs of rows/columns that are one colour edge to edge while a
     neighbouring row/column is not (a ruler-straight stripe through a
-    textured scene). Returns ``[('row'|'col', start, thickness)]``."""
+    textured scene). Returns ``[('row'|'col', start, thickness)]``.
+
+    With ``L`` it also finds *dithered* sheen stripes (rows only): >=3 rows
+    in a row whose dominant smoothed-L bin is the same, covers >=60% of each
+    row, and is a stripe (both neighbours darker, or both lighter), up to
+    BAND_DITHER_THICK rows thick."""
     out = []
     for axis, d, e in (("row", data, ex), ("col", data.T, ex.T)):
         pure = np.zeros(d.shape[0], bool)
@@ -842,6 +890,29 @@ def _straight_bands(data, ex) -> list:
             nb = [k for k in (i - 1, j) if 0 <= k < len(pure)]
             if j - i <= BAND_THICK and nb and any(not pure[k] for k in nb) and len(nb) == 2:
                 out.append((axis, i, j - i))
+            i = j
+    if L is not None:
+        q = np.floor(_box(L, 1, axis=1) / RINGS_STEP + 1e-6).astype(int)
+        n = q.shape[0]
+        dom, fr = np.full(n, -1), np.zeros(n)
+        for i in range(n):
+            v = q[i][~ex[i]]
+            if v.size >= 0.5 * q.shape[1]:
+                bc = np.bincount(v - v.min())
+                dom[i], fr[i] = bc.argmax() + v.min(), bc.max() / v.size
+        i = 0
+        while i < n:
+            if dom[i] < 0:
+                i += 1
+                continue
+            j = i
+            while j < n and dom[j] == dom[i]:
+                j += 1
+            if (0 < i and j < n and BAND_THICK_MIN <= j - i <= BAND_DITHER_THICK and dom[i - 1] >= 0
+                    and dom[j] >= 0 and (dom[i - 1] - dom[i]) * (dom[j] - dom[i]) > 0
+                    and fr[i:j].mean() >= BAND_DITHER_FRAC and fr[i:j].min() >= 0.45
+                    and not any(a == "row" and s < j and i < s + t for a, s, t in out)):
+                out.append(("row", i, j - i))
             i = j
     return out
 
@@ -912,7 +983,7 @@ def _scene_checks(rep, frames, bg, ex, text, layers=None):
     add(Check("target_rings", PASS if n < RINGS_MIN else WARN, n,
               f"concentric annuli around the brightest spot, warn>={RINGS_MIN}",
               f"bullseye around {ctr}: vary shapes, break the rings" if n >= RINGS_MIN else ""))
-    bands = _straight_bands(c0.data, ex)
+    bands = _straight_bands(c0.data, ex, L)
     add(Check("straight_band", PASS if not bands else WARN, len(bands),
               f"edge-to-edge 1-colour stripes <={BAND_THICK}px thick through content, warn>0",
               f"e.g. {bands[:3]}" if bands else ""))
