@@ -56,6 +56,31 @@ derive_vertical(frame, "reframe" | "letterbox" | "extend")        # exact 1080x1
   `dither` + `soft` (0 hard bands .. 1 full ordered dither). Cycling slots are never produced
   or remapped by blend LUTs. Demo: `python3 examples/cinematic_demo.py` (rain, water, flicker).
 
+## Lyric-edit sequences (`studio.sequence`)
+```python
+from studio.sequence import Scene, Sequence, render, beat_grid, beats_from_audio
+seq = Sequence([Scene(frames_a, text="if only"), Scene(frames_b), ...],   # 8-11 scenes, ~2 s each
+               preset="lyric-edit", end_card="fin.")
+render(seq, "out/edit_16x9.mp4", "out/edit_9x16.mp4", beat_times=beat_grid(96, seconds=20))
+```
+Hard cuts, fade from/to black, serif text drawn at output resolution (Cormorant Garamond, OFL,
+Vietnamese ok), 16:9 + 9:16 from one master (a 320x320 master goes through `crop_master`).
+`beat_grid(bpm, offset, seconds)` or `beats_from_audio(path)` snap cuts and text to the music;
+output is silent unless you pass `audio=` an original track. Tests: `tests/test_sequence.py`.
+
+## More parts (`studio/parts`)
+`trees.bare_tree(snow_cap=)`, `perspective` (`Perspective` one-point camera + `ZBuffer`),
+`props` (`scooter`, `bench`, `chair`, `lamp_post`, upright and grounded) join `sky clouds land trees
+mountains water house weather light chibi mascots`. `review(..., 'cinematic')` also checks
+`target_rings straight_band outshine motion text_clutter orphan_fx_mask`.
+Cheat-sheet with every signature: `.claude/skills/pixel-draw/references/api-cheatsheet.md`.
+
+## Rules: original IP, no AI
+Everything posted or sold is original: no other people's names, characters or logos
+(`python3 -m studio.ipguard <files>` must pass before publishing). **No AI image generation at any
+stage** (no diffusion/image models, no img2img); art is code, by hand, from our own palettes, so the
+"No AI" claim stays true. Never strip C2PA/provenance metadata to dodge labels.
+
 ## Run
 ```
 python3 -m pytest -q            # tests
