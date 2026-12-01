@@ -37,6 +37,29 @@ def hill_profile(x0: int, x1: int, base_y: float, amp: float = 10, seed: int = 0
     return np.round(y).astype(int)
 
 
+def ridge_profile(x0: int, x1: int, pts, rough: float = 1.0, seed: int = 0) -> np.ndarray:
+    """Jagged ridge: polyline control points ``[(x, y), ...]`` plus midpoint
+    displacement -> int top y per column of ``[x0, x1)`` (use for mountains
+    and rock; ``hill_profile`` is the smooth version)."""
+    g = rng(seed)
+    xs = np.arange(x0, x1)
+    px, py = zip(*pts)
+    base = np.interp(xs, px, py)
+    n = 1
+    while n < len(xs):
+        n *= 2
+    noise = np.zeros(n + 1)
+    amp = rough * min(n, 256) / 12
+    seg = n
+    while seg > 1:
+        for a in range(0, n, seg):
+            m = a + seg // 2
+            noise[m] = (noise[a] + noise[a + seg]) / 2 + g.uniform(-amp, amp)
+        seg //= 2
+        amp *= 0.66
+    return np.round(base + noise[:len(xs)]).astype(int)
+
+
 def hill(c, base_y: float, amp: float = 10, seed: int = 0, depth: str = "mid",
          colors=None, x0: int = 0, x1: int | None = None, wavelength: float = 140,
          lit_band: int = 3, nubs: bool = True, profile=None) -> np.ndarray:

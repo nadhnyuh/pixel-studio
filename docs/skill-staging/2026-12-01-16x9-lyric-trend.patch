@@ -1,0 +1,75 @@
+--- a/.claude/skills/make-post/SKILL.md
++++ b/.claude/skills/make-post/SKILL.md
+@@ -18,15 +18,26 @@
+    `python3 -m studio.ipguard works/<w>/brief.md works/<w>/final/caption.md` → exit 0.
+    Also check the on-image text and the folder slug. Fix and re-run until clean; never use `--allow`
+    for a real franchise/brand name, only for a proven plain-word collision (note it in caption.md).
+-4. **Render** with a short `final/make_post.py` that imports `scene` from `../scene.py`:
++4. **Render** from the **square 320×320 master** (the house format; reference-study §8). Cut both
++   crops with `studio.export.crop_master` (16:9 = rows 70–250 → 1920×1080; 9:16 = cols 70–250 →
++   1080×1920 at ×6). Keep focal light and text inside the central 180×180. Write a short
++   `final/make_post.py` that imports `scene` from `../scene.py`:
+    ```python
++   from studio.export import crop_master
+    frames = render_loop(scene, LOOP, 12)                       # or [scene(0)] for a still
+-   tall = [compose_vertical(f, TEXT) for f in frames]
+-   save_mp4(tall, FINAL / "post.mp4", fps=12, repeat=R)        # R loops → 6–15 s total
+-   save_mp4([compose_vertical(f) for f in frames], FINAL / "post_notext.mp4", fps=12, repeat=R)
++   wide = [crop_master(f, "16x9") for f in frames]             # primary, 1920×1080
++   save_mp4(wide, FINAL / "loop_16x9.mp4", fps=12, scale=6, repeat=R)   # R loops → 6–15 s total
++   tall = [compose_vertical(crop_master(f, "9x16"), TEXT) for f in frames]  # 1080×1920 + text
++   save_mp4(tall, FINAL / "post.mp4", fps=12, scale=6, repeat=R)
++   save_mp4([crop_master(f, "9x16") for f in frames], FINAL / "post_notext.mp4", fps=12, scale=6, repeat=R)
+    save_png(tall[0], FINAL / "cover.png")                      # frame 0 = cover + hook
+    ```
+-   Carousel: one 180×320 canvas per slide → `compose_vertical(slide, text_i)` →
++   Lyric-edit clip (music, several scenes, lyrics): do not hand-roll it; build a
++   `studio.sequence.Sequence(scenes, preset="lyric-edit")` and call `render(seq, out_16x9, out_9x16,
++   beat_times=…)`. `beat_grid(bpm)` gives beat times when the user supplies a BPM. Output is silent
++   unless the user gives an original audio file (`audio=`). Never a copyrighted song.
++   Any non-square 16:9 master: `derive_vertical` instead of `crop_master('9x16')`.
++   Carousel: one 180×320 canvas per slide (cut from the master with `crop_master(f, "9x16")`) → `compose_vertical(slide, text_i)` →
+    `slide_01.png…slide_0N.png` (+ `slide_01_notext.png`…); slide 1 hook, slide 2 must stand alone,
+    punchline last. Still: `post.png` + `post_notext.png`.
+ 5. **Safe-zone preview**: draw `SAFE_BOX` as a 1-px outline on a copy of frame 0
+--- a/.claude/skills/pack-assets/SKILL.md
++++ b/.claude/skills/pack-assets/SKILL.md
+@@ -11,6 +11,7 @@
+ 
+ ## Steps
+ 1. **Select** works/parts with the user; each must be original (no `fan_art` in brief.md) and reviewed.
++   Works are square 320×320 masters; the shop ships the master plus both crops, never a stretched one.
+    One palette per pack (re-quantise strays: `Canvas.blit` remaps to the target palette).
+ 2. **IP gate (must pass)** on every brief + the pack text you will publish:
+    `python3 -m studio.ipguard works/<w>/brief.md ... shop/<pack>/DESCRIPTION.md` → exit 0.
+@@ -21,9 +22,11 @@
+      png/1x/<name>.png            # exact pixels, transparent sprites
+      png/4x/<name>.png            # save_png(c, p, scale=4) (also 8x for 16 px sprites)
+      sheets/<name>_sheet.png      # frames side by side: Canvas(w*n, h) + blit(f, i*w, 0); + _sheet.json
+-     loops/<name>.mp4 / .gif      # save_mp4(frames, p, scale=6, repeat=…); save_gif(frames, p, scale=4)
+-     wallpapers/phone_1080x1920/  # 180×320 art ×6 (save_png scale=6) or compose_vertical(art) — no caption
+-     wallpapers/desktop_1920x1080/# needs a 320×180 version of the scene (×6); never stretch or crop a 9:16
++     loops/<name>.mp4 / .gif      # 16:9 from crop_master(f,"16x9") and 9:16 from crop_master(f,"9x16"),
++                                  # save_mp4(frames, p, scale=6, repeat=…); save_gif(frames, p, scale=4)
++                                  # lyric-edit cuts: studio.sequence render(), not hand-built
++     wallpapers/phone_1080x1920/  # crop_master(master, "9x16") ×6 (save_png scale=6) — no caption
++     wallpapers/desktop_1920x1080/# crop_master(master, "16x9") ×6 = exact 1920×1080; never stretch a 9:16
+      preview.png                  # 1 image grid of the best pieces, integer scale, pack name
+      LICENSE.txt  DESCRIPTION.md  README.txt (contents, sizes, fps, palette credit)
+    ```
+--- a/.claude/skills/trend-scout/SKILL.md
++++ b/.claude/skills/trend-scout/SKILL.md
+@@ -7,8 +7,11 @@
+ 
+ Audience is **international**: on-image text and captions in **English** by default (add a Vietnamese
+ line only if the user asked for VN posts). Research global/English trends first.
+-Template: [references/idea-template.md](references/idea-template.md). Background:
+-`docs/research/viral-formats.md` (formats, hooks, safe zones), `docs/research/market-and-rules.md` §2–3, §5.
++Template: [references/idea-template.md](references/idea-template.md).
++**Do not read research files in full.** Only the section you need, located first:
++`grep -n "^## " docs/research/viral-formats.md` then read that range only (e.g. §1 formats,
++lines ~31–52; §2 hooks only if writing hooks). For rules: `docs/research/market-and-rules.md` §2 and §5
++via the same grep-then-range method. Skip the rest.
+ 
+ ## Steps
+ 1. **Week**: `date +%G-W%V` → `ideas/<YYYY-Www>.md`. If it exists, append a dated "Update" section.

@@ -93,6 +93,21 @@ LIGHTS = (1, 3, 5)             #: sources: ==1 pass, <=3 warn (0 warns too), >5 
 FOCAL_CONTRAST = (0.35, 0.25)  #: focal p95 L - ring median L >=
 FOCAL_LIGHT = 0.60             #: share of the top-1% L px inside the focal box (techniques §12)
 MOTION = (0.06, 0.15)          #: mean share of px changing per frame <= (ref: <6% in most scenes)
+MOTION_MIN = 0.02              #: cinematic loops: < 2% of px changing reads as a still (warn)
+RINGS_WINDOW = 0.25            #: dither-tolerant ring pass: radius (fraction of min(h, w)) around the light
+RINGS_STEP = 0.06              #: ... L step that counts as a distinct level (also stripe bins)
+RINGS_SD = 0.08                #: ... a ring is circular when its sector means differ <= this (OKLab L)
+RINGS_LEVELS = 5               #: ... this many distinct circular levels = a bullseye
+BAND_DITHER_FRAC = 0.6         #: dithered stripe: dominant L bin covers this much of each row
+BAND_DITHER_THICK = 28         #: ... and is at most this many rows thick
+BAND_THICK_MIN = 3             #: ... and at least this many
+RINGS_MIN = 3                  #: concentric annuli around the brightest spot = a target
+BAND_FULL = 0.95               #: a row/col this uniform = "pure"; thin pure runs are straight bands
+BAND_THICK = 8                 #: ... a pure run up to this many rows/cols thick
+OUTSHINE_AREA = 0.002          #: neutral px as bright as the accent peak, share of frame
+CLUTTER_COLORS = 5             #: colours >=2% of a text box above this = busy backdrop
+CLUTTER_BRIGHT = 0.35          #: share of L>HIGH_L px in a text box
+MASK_SHARE = 0.12              #: an FX mask covering more than this hides orphan checks
 PULSE = 3.0                    #: warn if the busiest step changes > this x the mean step
                                #: (everything blinking together; steady rain/water flow ~1)
 BAND_MAX_RUN = 3                            #: runs this short can form bands
@@ -351,30 +366,169 @@ def flicker_mask(frames) -> np.ndarray:
 # ==========================================================================
 # review
 # ==========================================================================
+
+VIDEO_EXT = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
+
+
+def _detect_scale(rgb: np.ndarray, tol: float) -> int:
+    """Largest k (<=16) dividing both sides for which every k x k block is
+    near-constant (mean abs deviation from the block mean <= tol)."""
+    h, w = rgb.shape[:2]
+    for k in range(16, 1, -1):
+        if h % k or w % k:
+            continue
+        b = rgb.reshape(h // k, k, w // k, k, 3).astype(np.float32)
+        if np.abs(b - b.mean(axis=(1, 3), keepdims=True)).mean() <= tol:
+            return k
+    return 1
+
+
+def _snap_palette(px: np.ndarray, merge: float = 14.0):
+    """Palette from lossy colours: most frequent first, skip any within
+    ``merge`` (RGB euclid) of one already taken. Returns (n, 3) uint8."""
+    cols, cnt = np.unique(px.reshape(-1, 3), axis=0, return_counts=True)
+    out = []
+    for i in np.argsort(-cnt, kind="stable"):
+        c = cols[i].astype(np.float32)
+        if all(np.linalg.norm(c - o) > merge for o in out):
+            out.append(c)
+            if len(out) >= 255:
+                break
+    return np.array(out).round().astype(np.uint8)
+
+
+def load_review_input(path, scale: int | None = None, palette=None):
+    """Load an image/GIF/video file as a Canvas (or list of Canvas) for :func:`review`.
+
+    Upscaled exports are reduced to 1x by sampling block centres (``scale``
+    auto-detected when omitted). PNG/GIF: exact colours become the palette
+    (max 255; alpha < 128 = transparent). Video: lossy, so colours are snapped
+    to ``palette`` (a :class:`Palette`) or, if None, to a palette merged from
+    the frames. Returns a Canvas for a still, a list for GIF/video.
+    """
+    from .palette import Palette
+
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(p)
+    lossy = p.suffix.lower() in VIDEO_EXT
+    if lossy:
+        import shutil
+        import subprocess
+        if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+            raise RuntimeError("ffmpeg/ffprobe needed to review video files")
+        pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                             "stream=width,height", "-of", "csv=p=0", str(p)],
+                            capture_output=True, text=True)
+        if pr.returncode or not pr.stdout.strip():
+            raise ValueError(f"cannot read video {p}: {pr.stderr.strip()}")
+        W, H = (int(v) for v in pr.stdout.strip().split(",")[:2])
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-f", "rawvideo",
+                            "-pix_fmt", "rgb24", "-"], capture_output=True)
+        if r.returncode:
+            raise ValueError(f"ffmpeg failed on {p}: {r.stderr.decode(errors='replace').strip()}")
+        arr = np.frombuffer(r.stdout, np.uint8).reshape(-1, H, W, 3)
+        if not len(arr):
+            raise ValueError(f"no frames in {p}")
+        rgbs = [(f, None) for f in arr]
+    else:
+        im = Image.open(p)
+        rgbs = []
+        for i in range(getattr(im, "n_frames", 1)):
+            im.seek(i)
+            a = np.array(im.convert("RGBA"))
+            rgbs.append((a[..., :3], a[..., 3]))
+    k = scale if scale else _detect_scale(rgbs[0][0], 1.0 if lossy else 0.0)
+    if k < 1:
+        raise ValueError("scale must be >= 1")
+    c = k // 2
+    small = []
+    for rgb, a in rgbs:
+        if rgb.shape[0] % k or rgb.shape[1] % k:
+            raise ValueError(f"scale {k} does not divide {rgb.shape[1]}x{rgb.shape[0]}")
+        small.append((rgb[c::k, c::k], None if a is None else a[c::k, c::k]))
+    allpx = np.concatenate([s[0][(s[1] >= 128) if s[1] is not None else slice(None)].reshape(-1, 3)
+                            for s in small])
+    if palette is not None:
+        pal_rgb = np.asarray(palette.rgb, np.uint8)
+        pal = palette
+    else:
+        pal_rgb = _snap_palette(allpx) if lossy else np.unique(allpx, axis=0)
+        if len(pal_rgb) > 255:
+            raise ValueError(f"{len(pal_rgb)} colours: not palette-indexed; pass palette=")
+        pal = Palette(p.stem, ["#%02x%02x%02x" % tuple(int(v) for v in x) for x in pal_rgb])
+    lut_lab = srgb_to_oklab(pal_rgb)
+    cache: dict = {}
+    frames = []
+    for rgb, a in small:
+        h, w = rgb.shape[:2]
+        u, inv = np.unique(rgb.reshape(-1, 3), axis=0, return_inverse=True)
+        key = []
+        for x in u.tolist():
+            kv = cache.get(tuple(x))
+            if kv is None:
+                d = ((srgb_to_oklab(np.array([x], np.uint8)) - lut_lab) ** 2).sum(-1)
+                kv = cache[tuple(x)] = int(d.argmin())
+            key.append(kv)
+        idx = np.array(key, np.uint8)[inv.reshape(-1)].reshape(h, w)
+        cv = Canvas(w, h, pal)
+        cv.data[:] = idx
+        if a is not None:
+            cv.data[a < 128] = TRANSPARENT
+        frames.append(cv)
+    if lossy:
+        frames = _undo_frame_repeat(frames)
+    return frames if (lossy or len(frames) > 1) else frames[0]
+
+
+def _undo_frame_repeat(frames, max_rep: int = 4):
+    """Video exported at a higher fps than the art (12 fps art in a 24 fps MP4)
+    repeats every frame d times; keep one per run so motion is measured per
+    source frame. Only a uniform factor d in 2..max_rep is undone (every
+    block of d frames identical), so genuine holds are left alone."""
+    n = len(frames)
+    for d in range(max_rep, 1, -1):
+        if n < 2 * d or n % d:
+            continue
+        if all(np.array_equal(frames[i].data, frames[i - i % d].data) for i in range(n)):
+            return frames[::d]
+    return frames
+
+
 def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
            text=None, mask=None, bg: str | None = None, max_colors: int | None = None,
-           mood: str | None = None) -> Report:
+           mood: str | None = None, layers=None, scale: int | None = None,
+           figures=None) -> Report:
     """Run the self-review checklist on a Canvas or a list of frames.
 
     Args:
-        canvas_or_frames: a :class:`Canvas` or a list of them (a loop).
+        canvas_or_frames: a :class:`Canvas`, a list of them (a loop), or a
+            path (``str``/``Path``) to a PNG/GIF/MP4: see :func:`load_review_input`.
+        scale: paths only: integer upscale of the file (default: auto-detect).
         kind: ``'scene'``, ``'sprite'``, ``'post'`` or ``'cinematic'``.
         palette: reference :class:`Palette` (e.g. the house palette): every
             opaque pixel must use one of its colours.
         focal: ``(x, y, w, h)`` of the focal subject at 1x; if omitted the
             highest-contrast tile is used (and its checks only warn).
         text: list of ``(x, y, w, h)`` caption/text boxes (safe-zone check).
+        layers: cinematic only: ``(back, mid, front)`` for the ``depth`` check, each a
+            bool ``(h, w)`` mask or an ``(x, y, w, h)`` rect; default = y bands
+            (right for side-lit landscapes; give layers for one-point perspective).
         mask: bool ``(h, w)`` array of intended texture/FX pixels (stars,
             sparkles, rain) excluded from orphan and flicker checks.
         bg: background colour assumed behind transparent pixels.
         max_colors: override the colour-count fail limit.
         mood: cinematic only: ``'night'`` or ``'day'`` target set
             (default: auto from median L < NIGHT_MEDIAN_L).
+        figures: cinematic only: people in the frame for ``figure_readable``, each an
+            ``(x, y, w, h)`` rect or a bool ``(h, w)`` mask (``person(..., out=d)['rect']``).
     Returns:
         :class:`Report`.
     """
     if kind not in COLOR_LIMITS:
         raise ValueError(f"kind must be one of {sorted(COLOR_LIMITS)}, not {kind!r}")
+    if isinstance(canvas_or_frames, (str, Path)):
+        canvas_or_frames = load_review_input(canvas_or_frames, scale=scale, palette=palette)
     frames = list(canvas_or_frames) if isinstance(canvas_or_frames, (list, tuple)) else [canvas_or_frames]
     if not frames:
         raise ValueError("nothing to review")
@@ -424,6 +578,8 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         n_op = max(1, int(op.sum()))
         keep = ~dither_mask(f.data) & ~ex
         o = orphan_mask(f.data) & keep
+        if kind != "sprite":                       # auto-exempt stars/motes/moths
+            o &= ~fx_speck_mask(f)
         _, sz = components(f.data)
         s = (sz <= 2) & op & keep
         worst_o = max(worst_o, o.sum() / n_op)
@@ -560,7 +716,7 @@ def review(canvas_or_frames, kind: str = "scene", *, palette=None, focal=None,
         add(Check("loop_seam", SKIP, None, "", "single image"))
         add(Check("flicker", SKIP, None, "", "single image"))
     if kind == "cinematic":
-        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood)
+        _cinematic_checks(rep, frames, bg, None if auto else fbox, mood, ex, text, layers, figures)
     return rep
 
 
@@ -692,7 +848,28 @@ def cinematic_stats(canvas_or_frames, bg: str | None = None, focal=None) -> dict
     return st
 
 
-def _cinematic_checks(rep, frames, bg, focal, mood):
+def fx_speck_mask(canvas, min_dl: float = 0.18) -> np.ndarray:
+    """Bright 1px specks on a darker surround (stars, fireflies, moths,
+    sparkles): lone opaque pixels at least ``min_dl`` OKLab L brighter than
+    every one of their 8 neighbours. Review exempts them from the orphan
+    check so FX need no manual ``mask=``."""
+    d = canvas.data
+    h, w = d.shape
+    Lt = np.concatenate([canvas.palette.lab[:, 0], [0.0]])
+    L = Lt[np.minimum(d, len(Lt) - 1)]
+    L = np.where(d == TRANSPARENT, -1.0, L)
+    pad = np.pad(L, 1, constant_values=-1.0)
+    diff_min = np.full((h, w), np.inf)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                nb = pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+                diff_min = np.minimum(diff_min, np.where(nb >= 0, L - nb, np.inf))
+    diff_min = np.where(np.isinf(diff_min), 0.0, diff_min)    # all-transparent surround
+    return (d != TRANSPARENT) & (diff_min >= min_dl)
+
+
+def _cinematic_checks(rep, frames, bg, focal, mood, ex=None, text=None, layers=None, figures=None):
     st = cinematic_stats(frames, bg, focal)
     mood = mood or st["mood_auto"]
     if mood not in ("night", "day"):
@@ -752,11 +929,317 @@ def _cinematic_checks(rep, frames, bg, focal, mood):
         add(Check("focal_light", PASS if st["focal_light"] >= FOCAL_LIGHT else WARN, st["focal_light"],
                   f"top-1% L px inside focal, pass>={FOCAL_LIGHT:.0%}"))
     if "motion" in st:
-        add(Check("motion", PASS if st["motion"] <= MOTION[0] else WARN, st["motion"],
-                  f"px changing per frame, pass<={MOTION[0]:.0%}",
-                  "reads as a still" if st["motion"] == 0 else ""))
+        ok_m = MOTION_MIN <= st["motion"] <= MOTION[0]
+        add(Check("motion", PASS if ok_m else WARN, st["motion"],
+                  f"px changing per frame, pass {MOTION_MIN:.0%}-{MOTION[0]:.0%}",
+                  "reads as a still" if st["motion"] < MOTION_MIN else ""))
         add(Check("pulse", PASS if st["pulse"] <= PULSE else WARN, st["pulse"],
                   f"busiest step / mean step of changed px, warn>{PULSE}"))
+    _scene_checks(rep, frames, bg, ex, text, layers)
+    _figure_check(rep, frames[0], bg, figures)
+
+
+def _box(a: np.ndarray, k: int, axis=None) -> np.ndarray:
+    """Mean over a (2k+1) window (both axes, or just ``axis``), edge-padded."""
+    axes = (0, 1) if axis is None else (axis,)
+    out = a.astype(float)
+    for ax in axes:
+        pad = [(0, 0), (0, 0)]
+        pad[ax] = (k, k)
+        p = np.pad(out, pad, mode="edge")
+        n = out.shape[ax]
+        out = sum(np.take(p, range(d, d + n), axis=ax) for d in range(2 * k + 1)) / (2 * k + 1)
+    return out
+
+
+def _target_rings(L, data) -> tuple[int, tuple]:
+    """Colours that form closed annuli around the brightest spot (a "bullseye":
+    the lamp glow / light ramp painted as the whole scene). Returns
+    (rings, centre). Exact colours (solid rings) count one each; a second,
+    dither-tolerant pass counts distinct circular L levels in a radial
+    profile and replaces the count when it finds >= RINGS_LEVELS."""
+    h, w = data.shape
+    top = L >= np.percentile(L, 99.5)
+    ys, xs = np.nonzero(top)
+    cy, cx = float(ys.mean()), float(xs.mean())
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(xx - cx, yy - cy)
+    sector = ((np.arctan2(yy - cy, xx - cx) + np.pi) / (2 * np.pi) * 12).astype(int) % 12
+    n = 0
+    for col in np.unique(data):
+        m = data == col
+        if m.sum() < 0.005 * m.size:
+            continue
+        rr = r[m]
+        if rr.mean() < 3 or rr.std() / rr.mean() > 0.3:
+            continue
+        if np.unique(sector[m]).size >= 8:
+            n += 1
+    # dither-tolerant pass: radial profile around the smoothed-L peak (the lamp,
+    # not its reflection). Count the distinct L levels (RINGS_STEP) found on
+    # 1px rings that are circularly consistent (sector means within RINGS_SD),
+    # leaving out the level of the surroundings. A dither/checker rim only
+    # shifts a ring's mean, so it cannot hide the level any more.
+    Ls = _box(L, 3)
+    cy, cx = (float(v) for v in np.unravel_index(np.argmax(Ls), Ls.shape))
+    r = np.hypot(xx - cx, yy - cy)
+    sector = ((np.arctan2(yy - cy, xx - cx) + np.pi) / (2 * np.pi) * 12).astype(int) % 12
+    means, ok = [], []
+    for ri in range(3, max(4, int(RINGS_WINDOW * min(h, w)))):
+        m = (r >= ri) & (r < ri + 1)
+        sm = [L[m & (sector == a)].mean() for a in range(12) if (m & (sector == a)).any()]
+        means.append(np.mean(sm) if len(sm) >= 10 else np.nan)
+        ok.append(len(sm) >= 10 and np.std(sm) <= RINGS_SD)
+    if means and any(ok):
+        means = np.array(means)
+        bg = np.nanmedian(means[len(means) // 2:])
+        lev = {int(np.floor(v / RINGS_STEP)) for v, o in zip(means, ok) if o and abs(v - bg) >= RINGS_STEP}
+        if len(lev) >= RINGS_LEVELS and len(lev) > n:
+            return len(lev), (round(cx), round(cy))
+    return n, (round(cx), round(cy))
+
+
+def _straight_bands(data, ex, L=None) -> list:
+    """Thin runs of rows/columns that are one colour edge to edge while a
+    neighbouring row/column is not (a ruler-straight stripe through a
+    textured scene). Returns ``[('row'|'col', start, thickness)]``.
+
+    With ``L`` it also finds *dithered* sheen stripes (rows only): >=3 rows
+    in a row whose dominant smoothed-L bin is the same, covers >=60% of each
+    row, and is a stripe (both neighbours darker, or both lighter), up to
+    BAND_DITHER_THICK rows thick."""
+    out = []
+    for axis, d, e in (("row", data, ex), ("col", data.T, ex.T)):
+        pure = np.zeros(d.shape[0], bool)
+        for i in range(d.shape[0]):
+            keep = ~e[i]
+            v = d[i][keep]
+            if v.size >= 0.5 * d.shape[1]:
+                pure[i] = np.bincount(v).max() >= BAND_FULL * v.size
+        i = 0
+        while i < len(pure):
+            if not pure[i]:
+                i += 1
+                continue
+            j = i
+            while j < len(pure) and pure[j]:
+                j += 1
+            nb = [k for k in (i - 1, j) if 0 <= k < len(pure)]
+            if j - i <= BAND_THICK and nb and any(not pure[k] for k in nb) and len(nb) == 2:
+                out.append((axis, i, j - i))
+            i = j
+    if L is not None:
+        q = np.floor(_box(L, 1, axis=1) / RINGS_STEP + 1e-6).astype(int)
+        n = q.shape[0]
+        dom, fr = np.full(n, -1), np.zeros(n)
+        for i in range(n):
+            v = q[i][~ex[i]]
+            if v.size >= 0.5 * q.shape[1]:
+                bc = np.bincount(v - v.min())
+                dom[i], fr[i] = bc.argmax() + v.min(), bc.max() / v.size
+        i = 0
+        while i < n:
+            if dom[i] < 0:
+                i += 1
+                continue
+            j = i
+            while j < n and dom[j] == dom[i]:
+                j += 1
+            if (0 < i and j < n and BAND_THICK_MIN <= j - i <= BAND_DITHER_THICK and dom[i - 1] >= 0
+                    and dom[j] >= 0 and (dom[i - 1] - dom[i]) * (dom[j] - dom[i]) > 0
+                    and fr[i:j].mean() >= BAND_DITHER_FRAC and fr[i:j].min() >= 0.45
+                    and not any(a == "row" and s < j and i < s + t for a, s, t in out)):
+                out.append(("row", i, j - i))
+            i = j
+    return out
+
+
+DEPTH_BANDS = (0.40, 0.75)    #: y split: back < 40% <= mid < 75% <= front
+DEPTH_MIN_SPREAD = 0.05       #: max-min mean OKLab L over the 3 layers, warn below
+DEPTH_HAZE = 0.005            #: back must be paler (C) / cooler than mid by this much
+DEPTH_DARKER = 0.02           #: back darker than mid by more than this always warns
+
+
+def _layer_mask(spec, shape):
+    a = np.asarray(spec)
+    if a.dtype == bool and a.shape == shape:
+        return a
+    x, y, w, h = (int(v) for v in spec)
+    m = np.zeros(shape, bool)
+    m[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = True
+    return m
+
+
+def _depth_check(rep, L, C, lab, acc, ex, layers=None):
+    """``depth``: warn-only. Layers = ``layers`` (back, mid, front; masks or
+    rects) or, by default, y bands (back top 40%, mid, front bottom 25%);
+    lamp/accent px and masked FX px are left out of the means. Warns when the
+    three mean L are within DEPTH_MIN_SPREAD (flat), the back is darker than
+    the mid, or the back is neither lighter, less chromatic nor cooler."""
+    h = L.shape[0]
+    if layers is None:
+        y = np.arange(h)[:, None] * np.ones_like(L)
+        cuts = (0, int(h * DEPTH_BANDS[0]), int(h * DEPTH_BANDS[1]), h)
+        ms_ = [(y >= cuts[i]) & (y < cuts[i + 1]) for i in range(3)]
+    else:
+        if len(layers) != 3:
+            raise ValueError("layers must be (back, mid, front)")
+        ms_ = [_layer_mask(s, L.shape) for s in layers]
+    keep = ~acc & ~ex
+    ms = []
+    for m in ms_:
+        m = m & keep
+        if m.sum() < 0.02 * L.size:
+            rep.checks.append(Check("depth", SKIP, None, "", "a layer has too few px"))
+            return
+        ms.append((float(L[m].mean()), float(C[m].mean()),
+                   float((lab[..., 1][m] + lab[..., 2][m]).mean())))
+    (lb, cb, wb), (lm, cm, wm), (lf, _, _) = ms
+    spread = max(lb, lm, lf) - min(lb, lm, lf)
+    darker = lb < lm - DEPTH_DARKER
+    hazy = lb >= lm + DEPTH_HAZE or cb <= cm - DEPTH_HAZE or wb <= wm - DEPTH_HAZE
+    bad = [s for s, f in (("flat: 3 layers near-equal L", spread < DEPTH_MIN_SPREAD),
+                          ("back darker than mid", darker),
+                          ("back not paler/cooler than mid", not hazy and not darker)) if f]
+    rep.checks.append(Check("depth", WARN if bad else PASS, round(spread, 3),
+                            f"mean L spread back/mid/front >={DEPTH_MIN_SPREAD}, back not darker than mid, paler or cooler",
+                            "; ".join(bad) or f"L {lb:.2f}/{lm:.2f}/{lf:.2f}"))
+
+
+FIG_SMALL_H = 48        #: figures up to this tall are "small": contrast must carry them
+FIG_CONTRAST = 0.12     #: min p75 |dL| of figure px vs the ring around it (OKLab L)
+FIG_FILL = 0.80         #: silhouette px / bbox area above this = a block, not a person
+FIG_HEAD = 0.85         #: head-rows width (top 1/7) / shoulder-band width above this = no neck/head step
+FIG_LEVELS = 3          #: distinct palette colours (>=2% of the figure) a body needs
+
+
+def _dilate(m, r):
+    out = m.copy()
+    for _ in range(r):
+        g = out.copy()
+        for dy, dx in _N4:
+            g |= _shift(out, dy, dx, False)
+        out = g
+    return out
+
+
+def _figure_check(rep, c0, bg, figures):
+    """``figure_readable`` (cinematic, warn-only): each declared person must have
+    contrast against the ring around it (small figures), a non-boxy silhouette
+    (fill ratio, head narrower than the shoulders) and >= 3 tones inside."""
+    add = rep.checks.append
+    if not figures:
+        add(Check("figure_readable", SKIP, None, "", "no figures given"))
+        return
+    h, w = c0.data.shape
+    rgb = _rgb_over(c0, bg)
+    L = srgb_to_oklab(np.clip(rgb, 0, 255))[..., 0]
+    problems, worst = [], 9.0
+    for k, fg in enumerate(figures):
+        if isinstance(fg, (tuple, list)) and len(fg) == 4 and not hasattr(fg[0], "__len__"):
+            x, y, bw, bh = (int(v) for v in fg)
+            box = np.zeros((h, w), bool)
+            box[max(0, y):max(0, y + bh), max(0, x):max(0, x + bw)] = True
+            ring = _dilate(box, 4) & ~box
+            med = float(np.median(L[ring])) if ring.any() else float(np.median(L))
+            m = box & (np.abs(L - med) > 0.03)
+        else:
+            m = np.asarray(fg, bool)
+            ring = _dilate(m, 4) & ~m
+            med = float(np.median(L[ring])) if ring.any() else float(np.median(L))
+        if m.sum() < 8:
+            problems.append(f"#{k}: no silhouette distinguishable from the ground")
+            worst = 0.0
+            continue
+        fx, fy, fw, fh = _bbox(m)
+        contrast = float(np.percentile(np.abs(L[m] - med), 75))
+        worst = min(worst, contrast)
+        tag = f"#{k} ({fw}x{fh})"
+        if fh <= FIG_SMALL_H and contrast < FIG_CONTRAST:
+            problems.append(f"{tag}: contrast {contrast:.2f} < {FIG_CONTRAST} vs ground (add rim light / value gap)")
+        fill = float(m.sum()) / (fw * fh)
+        sub = m[fy:fy + fh, fx:fx + fw]
+        widths = sub.sum(1)
+        hr = max(1, round(fh / 7))
+        top = int(widths[:hr].max())
+        sho = int(widths[hr:max(hr + 1, round(fh * 0.45))].max()) if fh >= 5 else top
+        head = top / max(sho, 1)
+        if fill > FIG_FILL or head > FIG_HEAD:
+            problems.append(f"{tag}: boxy (fill {fill:.2f}, head/shoulder {head:.2f})")
+        cols = c0.data[m]
+        cnt = np.bincount(cols[cols != TRANSPARENT], minlength=256)
+        ntone = int((cnt >= 0.02 * m.sum()).sum())
+        if ntone < FIG_LEVELS:
+            problems.append(f"{tag}: flat ({ntone} tones, want >={FIG_LEVELS})")
+    add(Check("figure_readable", WARN if problems else PASS, round(worst, 3),
+              f"p75 |dL| vs ring >={FIG_CONTRAST} (figures <={FIG_SMALL_H}px), fill <={FIG_FILL}, "
+              f"head/shoulder <={FIG_HEAD}, >={FIG_LEVELS} tones",
+              "; ".join(problems)))
+
+
+def _scene_checks(rep, frames, bg, ex, text, layers=None):
+    """Cinematic-only review checks added after the style targets:
+    target_rings, straight_band, outshine, text_clutter, orphan_fx_mask."""
+    add = rep.checks.append
+    c0 = frames[0]
+    h, w = c0.data.shape
+    ex = np.zeros((h, w), bool) if ex is None else ex
+    rgb = _rgb_over(c0, bg)
+    lab = srgb_to_oklab(np.clip(rgb, 0, 255))
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    n, ctr = _target_rings(L, c0.data)
+    add(Check("target_rings", PASS if n < RINGS_MIN else WARN, n,
+              f"concentric annuli around the brightest spot, warn>={RINGS_MIN}",
+              f"bullseye around {ctr}: vary shapes, break the rings" if n >= RINGS_MIN else ""))
+    bands = _straight_bands(c0.data, ex, L)
+    add(Check("straight_band", PASS if not bands else WARN, len(bands),
+              f"edge-to-edge 1-colour stripes <={BAND_THICK}px thick through content, warn>0",
+              f"e.g. {bands[:3]}" if bands else ""))
+    acc = (C >= ACCENT_C) & (L >= ACCENT_L)
+    if acc.any():
+        near = acc.copy()
+        for _ in range(8):                                  # the source's own core/halo
+            g = near.copy()
+            for dy, dx in _N4:
+                g |= _shift(near, dy, dx, False)
+            near = g
+        peak = float(np.percentile(L[acc], 95))
+        rival = (L >= peak) & (C < ACCENT_C) & ~near
+        share = float(rival.mean())
+        add(Check("outshine", PASS if share <= OUTSHINE_AREA else WARN, round(share, 4),
+                  f"neutral px as bright as the accent peak (L {peak:.2f}), warn>{OUTSHINE_AREA:.1%}",
+                  "a non-source is as bright as the light" if share > OUTSHINE_AREA else ""))
+    else:
+        add(Check("outshine", SKIP, None, "", "no accent light"))
+    _depth_check(rep, L, C, lab, acc, ex, layers)
+    if text:
+        worst, bright = 0, 0.0
+        for (x, y, bw, bh) in text:
+            x0, y0 = max(0, int(x)), max(0, int(y))
+            box = c0.data[y0:int(y + bh), x0:int(x + bw)]
+            if box.size == 0:
+                continue
+            cnt = np.bincount(box.ravel())
+            worst = max(worst, int((cnt >= 0.02 * box.size).sum()))
+            bright = max(bright, float((L[y0:int(y + bh), x0:int(x + bw)] > HIGH_L).mean()))
+        ok = worst <= CLUTTER_COLORS and bright <= CLUTTER_BRIGHT
+        add(Check("text_clutter", PASS if ok else WARN, worst,
+                  f"colours >=2% of a text box <={CLUTTER_COLORS}, bright px <={CLUTTER_BRIGHT:.0%}",
+                  f"bright {bright:.0%}"))
+    else:
+        add(Check("text_clutter", SKIP, None, "", "no text boxes given"))
+    if ex.any():
+        share = float(ex.mean())
+        areal = ex.copy()
+        for dy, dx in _N4:
+            areal &= _shift(ex, dy, dx, False)               # interior of masked areas, not specks
+        hidden = int((orphan_mask(c0.data) & areal).sum())
+        ok = share <= MASK_SHARE and hidden == 0
+        add(Check("orphan_fx_mask", PASS if ok else WARN, hidden,
+                  f"mask <={MASK_SHARE:.0%} of frame and no orphans inside masked areas",
+                  f"mask covers {share:.0%}" + (f", {hidden} orphans hidden" if hidden else "")))
+    else:
+        add(Check("orphan_fx_mask", SKIP, None, "", "no mask given"))
 
 
 def _bbox(m: np.ndarray):

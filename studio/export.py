@@ -454,3 +454,23 @@ def derive_vertical(canvas: Canvas, mode: str = "reframe", focal_x: int | None =
             _draw_caption(out, caption, ox, oy, s, safe_box, color, outline, shadow,
                           text_scale, align, "top")
     return (out, rect) if return_rect else out
+
+
+def phone_sheet(canvas: Canvas, path, crops=None, *, bg=(20, 20, 24)) -> Path:
+    """Phone-size check sheet. ``crops`` = ``{'16x9': Canvas, '9x16': Canvas}``
+    (default: ``crop_master`` of ``canvas``). Left: the 16:9 crop at ~360 px
+    wide, right: the 9:16 crop 1:1 (~180 px), below each a squint thumbnail
+    (1/4). Saves a PNG, returns its path."""
+    crops = crops or {"16x9": crop_master(canvas, "16x9"), "9x16": crop_master(canvas, "9x16")}
+    a, b = crops["16x9"].to_image(1), crops["9x16"].to_image(1)
+    ah = round(a.height * 360 / a.width)
+    sheet = Image.new("RGB", (360 + 20 + max(b.width, 180), max(360, ah + 130)), bg)
+    sheet.paste(a.resize((360, ah), Image.LANCZOS), (0, 0))
+    sheet.paste(b, (380, 20))
+    sheet.paste(a.resize((80, round(a.height * 80 / a.width)), Image.LANCZOS), (0, ah + 20))
+    sheet.paste(b.resize((max(1, b.width // 4), max(1, b.height // 4)), Image.LANCZOS),
+                (100, ah + 20))
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(path)
+    return path

@@ -1,3 +1,4 @@
+status: v1 xong (final/ có); chưa chấm AD · next: art-director chấm v1, rồi quyết loop 30–60 s
 # Rainy night desk (lofi background loop)
 - **Ask:** a cozy rainy-night room loop with a desk lamp and rain on the window, in lofi-background style, with no text.
 - **Format:** 180x320 art at x6, so 1080x1920. MP4 8 s, 96 frames at 12 fps, encoded 24 fps. No text.

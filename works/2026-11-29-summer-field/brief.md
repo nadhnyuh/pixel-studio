@@ -1,3 +1,4 @@
+status: v1 xong (final/ có), review OK; chưa chấm AD · next: art-director chấm v1; làm nổi nhà đỏ ở cỡ thumbnail
 # Summer field (cozy countryside loop)
 - **Ask:** "cozy anime countryside" vertical scene: summer field, small house, big clouds, using no studio names. A 6–8 s seamless loop at 12 fps plus a still.
 - **Format:** 180x320 art at x6, so 1080x1920. MP4 8 s, 96 frames at 12 fps, encoded 24 fps, H.264. No on-image text; the top quarter is calm sky, left free for an optional caption.

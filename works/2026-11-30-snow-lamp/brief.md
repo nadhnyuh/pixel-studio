@@ -1,3 +1,4 @@
+status: v1; AD v4 6/10 (v3: 5) (v2 dở: v2-partial.patch) · next: người (dùng parts.figure), cành giảm dần, chiều sâu (critique/v4.md); chưa sửa tranh
 # Snow lamp (cinematic round 1)
 - **Ask:** a deep-blue snowy night on a small park corner. One warm street lamp is the only accent light, and it pools on fresh snow. Bare trees hold snow on their branches, there is an empty bench, and snow falls in 3 depth layers. A tiny figure with an umbrella walks away past the light. Original composition, not based on any reference artwork.
 - **Spec:** `docs/briefs/2026-11-30-cinematic-round1.md`. Master is 320x320. The 16:9 version is rows 70-250 and the 9:16 version is cols 70-250, both at x6. The loop is 96 frames at 12 fps.

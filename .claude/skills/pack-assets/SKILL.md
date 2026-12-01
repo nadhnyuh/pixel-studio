@@ -11,6 +11,7 @@ Templates: [references/license-template.md](references/license-template.md) ·
 
 ## Steps
 1. **Select** works/parts with the user; each must be original (no `fan_art` in brief.md) and reviewed.
+   Works are square 320×320 masters; the shop ships the master plus both crops, never a stretched one.
    One palette per pack (re-quantise strays: `Canvas.blit` remaps to the target palette).
 2. **IP gate (must pass)** on every brief + the pack text you will publish:
    `python3 -m studio.ipguard works/<w>/brief.md ... shop/<pack>/DESCRIPTION.md` → exit 0.
@@ -21,9 +22,11 @@ Templates: [references/license-template.md](references/license-template.md) ·
      png/1x/<name>.png            # exact pixels, transparent sprites
      png/4x/<name>.png            # save_png(c, p, scale=4) (also 8x for 16 px sprites)
      sheets/<name>_sheet.png      # frames side by side: Canvas(w*n, h) + blit(f, i*w, 0); + _sheet.json
-     loops/<name>.mp4 / .gif      # save_mp4(frames, p, scale=6, repeat=…); save_gif(frames, p, scale=4)
-     wallpapers/phone_1080x1920/  # 180×320 art ×6 (save_png scale=6) or compose_vertical(art) — no caption
-     wallpapers/desktop_1920x1080/# needs a 320×180 version of the scene (×6); never stretch or crop a 9:16
+     loops/<name>.mp4 / .gif      # 16:9 from crop_master(f,"16x9") and 9:16 from crop_master(f,"9x16"),
+                                  # save_mp4(frames, p, scale=6, repeat=…); save_gif(frames, p, scale=4)
+                                  # lyric-edit cuts: studio.sequence render(), not hand-built
+     wallpapers/phone_1080x1920/  # crop_master(master, "9x16") ×6 (save_png scale=6) — no caption
+     wallpapers/desktop_1920x1080/# crop_master(master, "16x9") ×6 = exact 1920×1080; never stretch a 9:16
      preview.png                  # 1 image grid of the best pieces, integer scale, pack name
      LICENSE.txt  DESCRIPTION.md  README.txt (contents, sizes, fps, palette credit)
    ```

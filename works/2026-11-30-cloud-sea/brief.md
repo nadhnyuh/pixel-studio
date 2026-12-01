@@ -1,3 +1,4 @@
+status: v2; AD v4 (thang calibration) 6/10 · next: mặt trời ≥3 lớp màu + rim light, chiều sâu (critique/v4.md); chưa sửa tranh
 # Cloud sea (golden hour, cinematic round 1)
 - **Ask:** golden-hour sunset over a sea of clouds between jagged peaks; layered atmospheric perspective (far peaks hazy warm-pink, near ridges dark cool silhouettes with pines), the low sun behind clouds as the single accent, slow cloud drift, a few distant birds, a tiny traveller on a near ridge. Original composition; it imitates no reference artwork.
 - **Format:** master is 320x320 square. 16:9 = rows 70-249 (x6 = 1920x1080), 9:16 = cols 70-249 (x6 = 1080x1920). Loop of 96 frames at 12 fps (8 s), static camera. No text in the art.

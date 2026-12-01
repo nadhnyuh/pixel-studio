@@ -234,3 +234,78 @@ def treeline(c, ground, seed: int = 0, x0: int = 0, colors=None, size=(3, 6),
             x += int(g.integers(max(2, r - 1), r + 3))
     c.blit(tmp, 0, 0)
     return c
+
+
+# ---------------------------------------------------------------- bare tree
+BARE = {"wood": "wood_0", "wood_light": "wood_1", "snow": "cream", "snow_shade": "sky_3"}
+
+
+def _stamp_line(m: np.ndarray, x0, y0, x1, y1, t: float) -> None:
+    """Thick line into bool mask ``m`` (round brush of diameter ``t``)."""
+    H, W = m.shape
+    n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+    r = t / 2
+    for s in np.linspace(0, 1, n):
+        cx, cy = x0 + (x1 - x0) * s, y0 + (y1 - y0) * s
+        ya, yb = int(max(0, np.floor(cy - r))), int(min(H, np.ceil(cy + r) + 1))
+        xa, xb = int(max(0, np.floor(cx - r))), int(min(W, np.ceil(cx + r) + 1))
+        if ya >= yb or xa >= xb:
+            continue
+        yy, xx = np.mgrid[ya:yb, xa:xb]
+        m[ya:yb, xa:xb] |= (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r + 0.25
+
+
+def _grow(g, x, y, ang, length, thick, depth, segs, spread, shrink):
+    a = ang + g.uniform(-7, 7)
+    x1 = x + np.cos(np.radians(a)) * length
+    y1 = y - np.sin(np.radians(a)) * length
+    segs.append((x, y, x1, y1, thick))
+    if depth == 0 or length < 2.5:
+        return
+    kids = 2 if g.random() < 0.7 else 3
+    for i in range(kids):
+        side = -1 if i % 2 == 0 else 1
+        da = side * g.uniform(spread * 0.45, spread)
+        if kids == 3 and i == 2:
+            da = g.uniform(-8, 8)
+        _grow(g, x1, y1, a + da, length * g.uniform(*shrink), max(1.0, thick * 0.64),
+              depth - 1, segs, spread, shrink)
+
+
+def bare_tree(c, x: int, ground_y: int, h: int = 48, seed: int = 0, snow_cap: bool = False,
+              colors=None, depth: int = 5, spread: float = 34, trunk: float = 3.0):
+    """Leafless winter tree (recursive branches) rooted at ``(x, ground_y)``
+    (``ground_y`` = lowest row of the trunk). First limb ~``h*0.3`` px; each
+    fork shrinks 0.62-0.8x and turns +-(15..34) deg; thickness floors at 1 px.
+    ``snow_cap=True`` lays a snow cap (1 px, 2 px on thick wood) on top of
+    every branch flatter than ~50 deg, with small gaps; it never covers wood.
+    Deterministic per ``seed``. Draws in place (clipped), returns the canvas."""
+    col = _merge(BARE, colors)
+    g = rng(seed)
+    segs: list = []
+    _grow(g, float(x), float(ground_y), 90.0, h * 0.3, trunk, depth, segs, spread, (0.62, 0.8))
+    wood = np.zeros((c.h, c.w), bool)
+    for s in segs:
+        _stamp_line(wood, *s)
+    wood[ground_y + 1:] = False
+    sn = np.zeros_like(wood)
+    if snow_cap:
+        for (x0, y0, x1, y1, t) in segs:
+            if abs(y1 - y0) > 1.2 * abs(x1 - x0) or abs(x1 - x0) < 2:
+                continue
+            m = np.zeros_like(wood)
+            _stamp_line(m, x0, y0, x1, y1, t)
+            on = True
+            for cx in np.nonzero(m.any(0))[0]:
+                if g.random() > (0.85 if on else 0.35):
+                    on = not on
+                if not on:
+                    continue
+                top = int(np.argmax(m[:, cx]))
+                for k in range(1, (2 if t >= 3 else 1) + 1):
+                    if top - k >= 0:
+                        sn[top - k, cx] = True
+        sn &= ~wood
+    c.data[wood] = c._c(col["wood"])
+    c.data[sn] = c._c(col["snow"])
+    return c

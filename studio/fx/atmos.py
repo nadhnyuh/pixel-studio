@@ -111,7 +111,8 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
                darken_map=None, *, t=None, period: float = 1.0, mask=None,
                strength: float = 1.0, fade: float = 0.0, source=None,
                bright_only: float | None = None, stretch: float = 1.0,
-               dashes: tuple | None = None, dither="bayer4", seed: int = 0):
+               dashes: tuple | None = None, dither="bayer4", seed: int = 0,
+               lights=None, light_radius: float = 8.0):
     """Mirror the scene above ``axis_y`` into ``region`` (water, wet ground).
 
     Row ``axis_y + k`` samples source row ``axis_y - 1 - k // stretch``
@@ -134,6 +135,9 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
             (wet asphalt: lights only, cinematic §4; e.g. 0.6).
         stretch: >1 stretches the reflection vertically (2-4 = streaks).
         dashes: ``(on, off)`` rows - break streaks into dashes.
+        lights: ``[(x, y), ...]`` light-source points: only source pixels
+            within ``light_radius`` of one reflect (default ``bright_only``
+            0.6 when not given), giving a streak under each lamp only.
     Returns the canvas.
     """
     src_c = source if source is not None else canvas
@@ -153,6 +157,14 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
     m = MATRICES[dither or "none"]
     nM = m.shape[0]
     Lsrc = src_c.palette.lab[:, 0]
+    if lights:
+        if bright_only is None:
+            bright_only = 0.6
+        yy, xx = np.indices(src.shape)
+        near = np.zeros(src.shape, bool)
+        for lx, ly in lights:
+            near |= (xx - lx) ** 2 + (yy - ly) ** 2 <= light_radius ** 2
+        src = np.where(near, src, TRANSPARENT).astype(src.dtype)
     allowed = ~_protect_mask(canvas, ())
     if mask is not None:
         allowed &= np.asarray(mask, bool)
@@ -186,4 +198,23 @@ def reflection(canvas, region, axis_y: int, ripple=(RIPPLE_AMP, RIPPLE_WAVE),
             lvl = 1 + int(fade * u * (len(rm) - 1) + 0.5) if fade else 1
             col = rm.level(lvl)[col]
         canvas.data[y, xs[keep]] = col[keep]
+    return canvas
+
+
+def light_streak(canvas, x: int, y0: int, colors, length: int = 58, *, t: float = 0.0,
+                 period: float = 4.0, width: int = 9, shrink: float = 7.5, wobble: float = 1.6,
+                 wave_len: float = 11.0, seg: int = 8, gaps: bool = True):
+    """Hand-built water reflection of a lamp: one continuous column from
+    ``(x, y0)`` down, brightest at the source, narrowing (``width`` - k/``shrink``)
+    and cooling through ``colors`` (one per ``seg`` rows). Sways +-``wobble`` px
+    with ``t/period`` (loops) and has irregular ripple gaps below row 14.
+    Draws only (no palette ramps); returns the canvas."""
+    for k in range(length):
+        sh = int(round(wobble * math.sin(2 * math.pi * (k / wave_len + t / period))))
+        wd = max(1, int(round(width - k / shrink)))
+        col = colors[min(len(colors) - 1, k // seg)]
+        for dx in range(-(wd // 2), wd - wd // 2):
+            if gaps and k > 14 and ((dx * 7 + k * 3 + (k // 3)) % 5 == 0):
+                continue
+            canvas.px(x + sh + dx, y0 + k, col)
     return canvas

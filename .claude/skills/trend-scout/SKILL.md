@@ -7,8 +7,11 @@ description: Weekly trend scouting → ideas/YYYY-Www.md with 10 post ideas for 
 
 Audience is **international**: on-image text and captions in **English** by default (add a Vietnamese
 line only if the user asked for VN posts). Research global/English trends first.
-Template: [references/idea-template.md](references/idea-template.md). Background:
-`docs/research/viral-formats.md` (formats, hooks, safe zones), `docs/research/market-and-rules.md` §2–3, §5.
+Template: [references/idea-template.md](references/idea-template.md).
+**Do not read research files in full.** Only the section you need, located first:
+`grep -n "^## " docs/research/viral-formats.md` then read that range only (e.g. §1 formats,
+lines ~31–52; §2 hooks only if writing hooks). For rules: `docs/research/market-and-rules.md` §2 and §5
+via the same grep-then-range method. Skip the rest.
 
 ## Steps
 1. **Week**: `date +%G-W%V` → `ideas/<YYYY-Www>.md`. If it exists, append a dated "Update" section.

@@ -1,3 +1,4 @@
+status: v1 still xong (final.png); chưa chấm AD; mascot Bao chưa chốt · next: chốt mascot, thử loop 6 s (format #1)
 # "how it feels when payday arrives… and leaves" (meme still)
 - **Ask:** a "how it feels" meme post at 1080x1920 with a mascot candidate and a relatable caption. The caption is **English**, following the user's international-audience decision.
 - **Format:** 90x160 art at x12, so 1080x1920, so the 32px mascot reads big. The caption uses the house pixel font at x6 (half an art pixel, grid-aligned), cream with a night_1 outline, centred in the calm sky inside TikTok's safe box.
