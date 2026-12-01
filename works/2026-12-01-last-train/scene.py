@@ -64,6 +64,28 @@ rng = np.random.default_rng(7)
 yy, xx = np.mgrid[0:H, 0:W]
 
 
+def vnoise(h, w, sx, sy, seed):
+    r = np.random.default_rng(seed)
+    gh, gw = int(h / sy) + 3, int(w / sx) + 3
+    g = r.random((gh, gw))
+    fy, fx = np.mgrid[0:h, 0:w].astype(float)
+    fy /= sy; fx /= sx
+    y0, x0 = fy.astype(int), fx.astype(int)
+    ty, tx = fy - y0, fx - x0
+    ty, tx = ty * ty * (3 - 2 * ty), tx * tx * (3 - 2 * tx)
+    a = g[y0, x0] * (1 - tx) + g[y0, x0 + 1] * tx
+    b = g[y0 + 1, x0] * (1 - tx) + g[y0 + 1, x0 + 1] * tx
+    return a * (1 - ty) + b * ty
+
+
+def fbm(h, w, sx, sy, seed, oct=5):
+    out, amp, tot = np.zeros((h, w)), 1.0, 0.0
+    for o in range(oct):
+        out += amp * vnoise(h, w, sx / 2 ** o, sy / 2 ** o, seed + o * 17)
+        tot += amp; amp *= 0.5
+    return out / tot
+
+
 def ease(u):
     u = min(max(u, 0.0), 1.0)
     return 1 - (1 - u) ** 3
@@ -88,35 +110,34 @@ def build_static():
     for rad in (36, 20):
         m = sky & (r + (bay[yy % 4, xx % 4] - 0.5) * 5 < rad)
         d[m] = UP_LUT[d[m]]
-    # clouds: union of ellipses, lit from the moon (upper right)
-    clouds = [
-        [(40, 62, 30, 7), (64, 57, 22, 8), (92, 61, 26, 7), (20, 66, 22, 5), (118, 65, 18, 5)],
-        [(170, 78, 26, 5), (196, 74, 18, 6), (220, 79, 22, 4)],
-        [(276, 64, 18, 4), (300, 61, 22, 6), (318, 66, 16, 4)],
-        [(120, 30, 18, 3), (138, 28, 12, 3)],
-    ]
-    for ci, cl in enumerate(clouds):
-        m = np.zeros((H, W), bool)
-        for (cx, cy, rx, ry) in cl:
-            edge = 1 + 0.12 * np.sin(xx * 0.55 + ci) + 0.10 * np.sin(xx * 1.3 + cy)
-            m |= (((xx - cx) / rx) ** 2 + ((yy - cy) / (ry * edge)) ** 2) <= 1
-        base = max(cy + ry for (_, cy, _, ry) in cl) - 1
-        m &= yy <= base                                  # flat base
-        body = m.copy()
-        d[body] = I["c1"]
-        def shifted(a, dx, dy):
-            out = np.zeros_like(a)
-            ys = slice(max(dy, 0), H + min(dy, 0)); yd = slice(max(-dy, 0), H + min(-dy, 0))
-            xs = slice(max(dx, 0), W + min(dx, 0)); xd = slice(max(-dx, 0), W + min(-dx, 0))
-            out[yd, xd] = a[ys, xs]
-            return out
-        top2 = body & ~shifted(body, 2, -2)
-        top1 = body & ~shifted(body, 1, -1)
-        under = body & ~shifted(body, 0, 2)
-        d[body & (yy < base - 3)] = I["c2"]
-        d[top2] = I["c3"]
-        d[top1] = I["c4"] if ci != 3 else I["c3"]
-        d[under] = I["c0"]
+    # clouds: fBm density in two decks, lit from the moon, thin edges dissolve
+    n1 = fbm(H, W, 30, 13, 101)
+    n2 = fbm(H, W, 22, 7, 202)
+    grpA = np.clip((fbm(H, W, 120, 80, 77, oct=2) - 0.42) * 5, 0, 1)
+    grpB = np.clip((fbm(H, W, 70, 60, 78, oct=2) - 0.48) * 5, 0, 1)
+    deckA = np.exp(-((yy - 47) / 10.0) ** 2) * grpA
+    deckB = np.exp(-((yy - 70) / 4.0) ** 2) * grpB
+    dens = np.maximum(n1 * 1.35 * deckA, n2 * 1.2 * deckB) - 0.33
+    dens[(yy > 56 + 2 * np.sin(xx / 17.0)) & (yy < 64)] = -1        # flat cumulus bases
+    dens[yy > 74 + np.sin(xx / 11.0)] = -1
+    dens[yy >= 96] = -1
+    dens -= np.clip(0.25 - np.hypot(xx - mx, (yy - my) * 1.2) / 140, 0, 1)      # clear around the moon
+    def sh(a, dx, dy):
+        return np.roll(np.roll(a, dy, 0), dx, 1)
+    toward = np.where(xx < mx, sh(dens, -2, 2), sh(dens, 2, 2))   # density one step toward light
+    below = sh(dens, 0, -3)
+    lit = dens - toward                                   # >0: light-facing edge
+    cloud = dens > 0
+    thin = (dens > 0) & (dens < 0.05)
+    tone = np.full((H, W), I["c1"], np.uint8)
+    tone[(dens > 0.12) & (below < dens - 0.03)] = I["c0"]           # heavy underside
+    tone[lit > 0.025] = I["c2"]
+    tone[lit > 0.06] = I["c3"]
+    near_moon = np.hypot(xx - mx, yy - my) < 75
+    tone[(lit > 0.06) & near_moon & (dens < 0.12)] = I["c4"]          # silver lining
+    keep = ~thin | (bay[yy % 4, xx % 4] < dens / 0.05)
+    m = cloud & keep
+    d[m] = tone[m]
     # moon disc
     md = np.hypot(xx - mx, yy - my)
     disc = md <= 11.5
@@ -125,16 +146,45 @@ def build_static():
     for (cx, cy, rx, ry) in ((242, 34, 2.6, 1.8), (249, 42, 2.0, 1.4), (251, 32, 1.4, 1.0)):
         d[disc & (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1)] = I["m1"]
     d[35, 241] = I["m2"]; d[42, 248] = I["m2"]
-    # far mountains (lighter/cooler) then mid range (darker)
-    far = ridge_profile(0, W, [(0, 88), (30, 79), (60, 87), (95, 74), (130, 85), (165, 72), (200, 84), (235, 91), (270, 80), (300, 87), (320, 83)], rough=0.6, seed=3)
-    mid = ridge_profile(0, W, [(0, 98), (30, 94), (70, 103), (150, 106), (230, 104), (275, 97), (320, 100)], rough=0.5, seed=9)
-    far = np.clip(far, 68, 104); mid = np.clip(mid, 92, 106)
-    for x in range(W):
-        f = int(far[x]); d[f:WATER_Y, x] = I["f1"]
-        if f > int(far[min(x + 1, W - 1)]) or f >= int(far[max(x - 1, 0)]):
-            d[f, x] = I["f2"]                       # moonlit crest
-        g = int(mid[x]); d[g:WATER_Y, x] = I["f0"]
-        d[g, x] = I["f1"]
+    # mountains: ridged noise profiles, faces lit from the moon (right), gullies, foot mist
+    def ridge(base, amp, scale, seed):
+        r = np.random.default_rng(seed)
+        prof = np.zeros(W)
+        a, sc = amp, scale
+        for o in range(4):
+            g = r.random(int(W / sc) + 3)
+            x = np.arange(W) / sc
+            i0 = x.astype(int); tt = x - i0; tt = tt * tt * (3 - 2 * tt)
+            v = g[i0] * (1 - tt) + g[i0 + 1] * tt
+            prof += a * (1 - np.abs(v * 2 - 1))
+            a *= 0.38; sc /= 2.3
+        return base - prof
+    gul = fbm(H, W, 7, 9, 404, oct=3)
+    for (base, amp, scale, seed, body, lite, dark, top) in (
+            (104, 40, 130, 7, "f1", "f2", "f0", 98),
+            (106, 16, 80, 8, "f0", "f1", "d2", 104)):
+        prof = ridge(base, amp, scale, seed)
+        slope = np.convolve(np.gradient(prof), np.ones(7) / 7, mode='same')
+        for x in range(W):
+            y0 = int(prof[x])
+            if y0 >= WATER_Y:
+                continue
+            col = np.full(WATER_Y - y0, I[body], np.uint8)
+            depth = np.arange(WATER_Y - y0)
+            g = gul[y0:WATER_Y, x]
+            if slope[x] > 0.15:
+                col[(g > 0.38) & (depth < 4 + 14 * g)] = I[lite]
+            elif slope[x] < -0.15:
+                col[g > 0.55] = I[dark]
+            else:
+                col[(g > 0.62) & (depth < 8)] = I[lite]
+            col[0] = I[lite] if slope[x] >= -0.1 else I[body]
+            d[y0:WATER_Y, x] = col
+        for y in range(top - 6, top + 1):
+            u = (y - (top - 6)) / 6
+            m = (d[y] == I[body]) | (d[y] == I[dark]) | (d[y] == I[lite])
+            m &= bay[y % 4, np.arange(W) % 4] < u
+            d[y, m] = I["s5"] if body == "f1" else I["f1"]
     # distant water strip behind the causeway reflects horizon glow
     d[106:WATER_Y, :] = I["w3"]
     d[106, :] = I["s5"]
@@ -154,44 +204,44 @@ STAR_PH = rng.random(len(SPOTS))
 
 # --------------------------------------------------------------- structures
 def causeway(d):
-    """stone bridge with arches, deck y 101..104, piers to the water."""
-    x0 = 86
-    d[100:105, x0:] = I["d2"]
-    d[100, x0:] = I["d3"]                                  # moonlit top edge
-    d[104, x0:] = I["d1"]
-    for px in range(x0 + 4, W + 20, 24):
-        # arch opening between piers
+    """track runs the full width: stone embankment on the left, arched bridge over the lake."""
+    x0 = 120
+    d[99:105, :] = I["d2"]
+    d[99, :] = I["d3"]                                   # ballast top, moonlit
+    d[104, :] = I["d1"]
+    d[105:WATER_Y, :x0] = I["d1"]                        # solid embankment
+    for x in range(0, x0, 9):
+        d[106 + (x // 9) % 3, x:x + 5] = I["d0"]         # stone courses
+    for px in range(x0, W + 24, 24):
         a0, a1 = px + 4, px + 22
         for x in range(a0, min(a1, W)):
             u = (x - a0) / (a1 - a0) * 2 - 1
-            top = 105 + int(round(4 * (u * u)))
             d[105:WATER_Y, x] = I["d1"]
             d[105 + 4 - int(round(4 * (1 - u * u))):WATER_Y, x] = I["w2"]
         for x in range(px, min(px + 4, W)):
             d[105:WATER_Y, x] = I["d1"]
         if px < W:
             d[105:WATER_Y, px] = I["d2"]
-    # rails
-    d[99, x0:] = I["d3"]
-    d[98, x0:] = I["ink"]
+    d[98, :] = I["ink"]                                   # rails
+    for x in range(0, W, 4):
+        d[98, x] = I["d3"]                                # sleepers glint
 
 
 def station(d, t, flick):
-    # platform deck
-    d[100:104, 0:90] = I["b0"]
-    d[100, 0:90] = I["b1"]
-    d[104:WATER_Y, 0:90] = I["d1"]
-    for px in range(4, 90, 14):
-        d[104:WATER_Y, px:px + 2] = I["d0"]
-    # little shelter left
-    d[78:80, 2:34] = I["d2"]; d[77, 4:32] = I["d3"]
-    for px in (5, 29):
-        d[80:100, px:px + 2] = I["d1"]
-    d[86:99, 7:29] = I["d0"]                                 # dark back wall
-    d[90:94, 12:24] = I["a4"]                                # dim timetable board
+    """side platform IN FRONT of the track (track keeps going left past it)."""
+    x1 = 112
+    d[101:106, 0:x1] = I["b0"]                           # platform slab
+    d[101, 0:x1] = I["b1"]                               # edge stripe
+    d[106:WATER_Y, 0:x1] = I["d0"]                       # front face
+    for px in range(6, x1, 16):
+        d[106:WATER_Y, px:px + 2] = I["d1"]
+    # bench
+    d[97:98, 22:36] = I["b1"]; d[98:101, 23] = I["d1"]; d[98:101, 34] = I["d1"]; d[94:97, 22] = I["b0"]
+    # station sign on two posts
+    d[86:101, 8] = I["d1"]; d[86:101, 18] = I["d1"]; d[84:88, 6:21] = I["d2"]; d[85:87, 8:19] = I["c3"]
     # lamp post
-    lx = 62
-    d[78:100, lx] = I["d1"]; d[78:100, lx + 1] = I["d0"]
+    lx = 86
+    d[78:101, lx] = I["d1"]; d[78:101, lx + 1] = I["d0"]
     d[77, lx - 2:lx + 4] = I["d1"]
     d[78:82, lx - 1:lx + 3] = I["a1"]
     d[79:81, lx:lx + 2] = I["a0"] if flick > 0.15 else I["a1"]
@@ -209,9 +259,9 @@ def lamp_glow(d, cx, cy, strength):
     m = (r < 5.5 * strength) & (yy < 100)
     d[m] = WARM_LUT[d[m]]
     # warm spill on the platform boards under the lamp
-    m = (yy >= 100) & (yy < 104) & (np.abs(xx - cx) < 16 * strength + (yy - 100) * 2)
+    m = (yy >= 101) & (yy < 106) & (np.abs(xx - cx) < 16 * strength + (yy - 101) * 2)
     d[m & (d == I["b0"])] = I["b1"]
-    d[(yy == 100) & (np.abs(xx - cx) < 6 * strength)] = I["a3"]
+    d[(yy == 101) & (np.abs(xx - cx) < 6 * strength)] = I["a3"]
 
 
 FIG = [
@@ -409,7 +459,7 @@ def scene(fi):
     # train approaches and stops
     arrive = 4.6
     u = t / arrive
-    fx = 92 + (W + 40 - 92) * (1 - ease(u))
+    fx = 14 + (W + 60 - 14) * (1 - ease(u))
     speed = 0 if t >= arrive else 3 * (1 - u) ** 2
     if fx < W + 30:
         headbeam(d, fx, 1.0 if t < arrive + 0.8 else max(0.0, 1 - (t - arrive - 0.8) / 1.2))
@@ -419,7 +469,7 @@ def scene(fi):
     flick = 0.5 + 0.5 * math.sin(t * 9.0) * math.sin(t * 2.3)
     lx, ly = station(d, t, flick)
     lamp_glow(d, lx, ly, 0.95 + 0.05 * flick + (0.15 if t > arrive else 0))
-    person(d, 40, 100)
+    person(d, 66, 102)
     d = reflect(d, t)
     foreground(d, t)
     c = Canvas(W, H, PAL)
